@@ -11,6 +11,8 @@
  * Fix 2026-12-16: all geometry is in root user units. SPItem::i2doc_affine()
  * includes the root viewBox scale (root->c2p, i.e. page px), so
  * i2anc_affine(item, root) is used instead.
+ * F3 commands (set_page_size, save_document, save_copy, export_document,
+ * open_document) and page size via SPDocument API added 2026-12-16.
  *
  * Design notes
  * - Networking uses the plain GIO C API (GSocketService). Its callbacks run on
@@ -37,6 +39,10 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
+#include "extension/db.h"
+#include "extension/extension.h"
+#include "extension/output.h"
+#include "extension/system.h"
 #include "gc-anchored.h"
 #include "inkscape-application.h"
 #include "inkscape-version.h"
@@ -61,7 +67,7 @@ namespace MCPBridge {
 
 namespace {
 
-constexpr char const *BRIDGE_VERSION = "0.2.2";
+constexpr char const *BRIDGE_VERSION = "0.3.0";
 
 struct State
 {
@@ -539,11 +545,23 @@ json cmd_set_current_layer(json const &params)
 
 /// New document in its own window; that window becomes active (window_open()
 /// sets active window, desktop, selection and document consistently).
-json cmd_new_document()
+json cmd_new_document(json const &params)
 {
+    double w = params.value("width_mm", 0.0);
+    double h = params.value("height_mm", 0.0);
+    if ((w != 0.0 || h != 0.0) && (w <= 0.0 || h <= 0.0)) {
+        throw BridgeError("width_mm and height_mm must both be > 0");
+    }
     SPDocument *doc = g.app->document_new("");
     if (!doc) {
         throw BridgeError("cannot create a new document");
+    }
+    if (w > 0.0) {
+        // Page size through the SPDocument API: effective immediately.
+        doc->setWidthAndHeight(Inkscape::Util::Quantity(w, "mm"), Inkscape::Util::Quantity(h, "mm"), false);
+        doc->setViewBox(Geom::Rect(Geom::Point(0, 0), Geom::Point(w, h))); // 1 user unit = 1 mm
+        doc->ensureUpToDate();
+        DocumentUndo::clearUndo(doc); // a fresh document starts with an empty history
     }
     InkscapeWindow *win = g.app->create_window(doc, false);
     if (!win) {
@@ -551,6 +569,113 @@ json cmd_new_document()
     }
     doc->ensureUpToDate();
     return {{"ok", true}};
+}
+
+json cmd_set_page_size(json const &params)
+{
+    auto *doc = require_document();
+    double w = params.value("width_mm", 0.0);
+    double h = params.value("height_mm", 0.0);
+    if (w <= 0.0 || h <= 0.0) {
+        throw BridgeError("width_mm and height_mm must be > 0");
+    }
+    // changeSize=true: the viewBox is scaled with the page, so the document
+    // scale is kept and existing objects are not resized.
+    doc->setWidthAndHeight(Inkscape::Util::Quantity(w, "mm"), Inkscape::Util::Quantity(h, "mm"), true);
+    doc->ensureUpToDate();
+    DocumentUndo::done(doc, "InkMCP: page size", UNDO_ICON);
+    return {{"width_mm", doc->getWidth().value("mm")}, {"height_mm", doc->getHeight().value("mm")}};
+}
+
+/// Save `doc` with output extension `ext_id` through Extension::save(),
+/// translating its exceptions (they do not derive from std::exception).
+void save_with(SPDocument *doc, char const *ext_id, std::string const &path, bool official,
+               Inkscape::Extension::FileSaveMethod method)
+{
+    using Out = Inkscape::Extension::Output;
+    auto *ext = Inkscape::Extension::db.get(ext_id);
+    if (!ext || !dynamic_cast<Out *>(ext)) {
+        throw BridgeError(std::string("output extension not available: ") + ext_id);
+    }
+    if (path.empty()) {
+        throw BridgeError("missing path");
+    }
+    try {
+        Inkscape::Extension::save(ext, doc, path.c_str(), false, official, method);
+    } catch (Out::no_extension_found &) {
+        throw BridgeError("no extension found to save " + path);
+    } catch (Out::file_read_only &) {
+        throw BridgeError("file is read-only: " + path);
+    } catch (Out::save_cancelled &) {
+        throw BridgeError("save cancelled: " + path);
+    } catch (Out::no_overwrite &) {
+        throw BridgeError("file exists and was not overwritten: " + path);
+    } catch (Out::export_id_not_found &) {
+        throw BridgeError("export id not found");
+    } catch (Out::save_failed &) {
+        throw BridgeError("save failed: " + path + " (see the Inkscape console for details)");
+    } catch (std::exception &e) {
+        throw BridgeError(std::string("save failed: ") + e.what());
+    }
+    GStatBuf st;
+    if (g_stat(path.c_str(), &st) != 0 || st.st_size == 0) {
+        throw BridgeError("no file written: " + path);
+    }
+}
+
+json file_result(std::string const &path)
+{
+    GStatBuf st;
+    g_stat(path.c_str(), &st);
+    return {{"path", path}, {"bytes", static_cast<long long>(st.st_size)}};
+}
+
+json cmd_save_document(json const &params)
+{
+    auto *doc = require_document();
+    std::string path = params.value("path", std::string());
+    doc->getReprRoot()->setAttribute("inkscape:version", Inkscape::version_string);
+    save_with(doc, SP_MODULE_KEY_OUTPUT_SVG_INKSCAPE, path, true, Inkscape::Extension::FILE_SAVE_METHOD_SAVE_AS);
+    auto r = file_result(path);
+    r["filename"] = doc->getDocumentFilename() ? json(doc->getDocumentFilename()) : json(nullptr);
+    return r;
+}
+
+json cmd_save_copy(json const &params)
+{
+    auto *doc = require_document();
+    std::string path = params.value("path", std::string());
+    save_with(doc, SP_MODULE_KEY_OUTPUT_SVG_INKSCAPE, path, false, Inkscape::Extension::FILE_SAVE_METHOD_SAVE_COPY);
+    return file_result(path);
+}
+
+json cmd_export_document(json const &params)
+{
+    auto *doc = require_document();
+    std::string path = params.value("path", std::string());
+    std::string ext_id = params.value("extension_id", std::string());
+    if (ext_id.empty()) {
+        throw BridgeError("missing extension_id");
+    }
+    save_with(doc, ext_id.c_str(), path, false, Inkscape::Extension::FILE_SAVE_METHOD_EXPORT);
+    return file_result(path);
+}
+
+json cmd_open_document(json const &params)
+{
+    std::string path = params.value("path", std::string());
+    if (path.empty() || !g_file_test(path.c_str(), G_FILE_TEST_IS_REGULAR)) {
+        throw BridgeError("file not found: " + path);
+    }
+    bool cancelled = false;
+    SPDocument *doc = g.app->document_open(Gio::File::create_for_path(path), &cancelled);
+    if (!doc) {
+        throw BridgeError(cancelled ? "open cancelled" : "cannot open " + path);
+    }
+    if (!g.app->create_window(doc, false)) {
+        throw BridgeError("cannot open a window for " + path);
+    }
+    return {{"path", path}};
 }
 
 void list_items(json &out, SPObject *parent, double upm, int depth, int max_depth)
@@ -636,7 +761,22 @@ json dispatch(std::string const &cmd, json const &params)
         return cmd_set_current_layer(params);
     }
     if (cmd == "new_document") {
-        return cmd_new_document();
+        return cmd_new_document(params);
+    }
+    if (cmd == "set_page_size") {
+        return cmd_set_page_size(params);
+    }
+    if (cmd == "save_document") {
+        return cmd_save_document(params);
+    }
+    if (cmd == "save_copy") {
+        return cmd_save_copy(params);
+    }
+    if (cmd == "export_document") {
+        return cmd_export_document(params);
+    }
+    if (cmd == "open_document") {
+        return cmd_open_document(params);
     }
     throw BridgeError("unknown command: " + cmd);
 }

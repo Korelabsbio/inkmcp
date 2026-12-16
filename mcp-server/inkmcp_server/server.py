@@ -6,21 +6,51 @@ F2 tools (all lengths in millimetres, origin top-left of the page, y downwards):
 doc_info, new_document, add_rect, add_circle, add_ellipse, add_line, add_path,
 add_text, set_style, move, align, boolean, object_to_path, delete_objects,
 get_objects, get_bbox, add_layer, set_current_layer, undo, redo.
+F3 tools: set_page_size, save_document, export, snapshot, list_snapshots,
+restore_snapshot, get_plan, update_plan, set_step_status.
 
 Every bridge command that modifies the document creates exactly one undo step.
 """
 
+import functools
+import json
+import os
+import re
+import sys
+import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .bridge import BridgeClient, BridgeError
+from . import singleton
 from .svgpath import scale_path
 
 mcp = MCPServer("inkmcp")
 bridge = BridgeClient()
+
+
+def tool():
+    """@mcp.tool() that reports every failure with its message.
+
+    The MCP SDK hides the text of unexpected exceptions ("Error executing tool");
+    re-raising them as ToolError passes the reason (e.g. the bridge error) to Claude.
+    """
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except ToolError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise ToolError(f"{type(e).__name__}: {e}") from e
+        return mcp.tool()(wrapper)
+    return deco
 
 
 # ------------------------------------------------------------------ helpers
@@ -91,20 +121,20 @@ def _translate(obj_id: str, dx_user: float, dy_user: float, label: str) -> None:
 
 # ------------------------------------------------------------- F1 tools
 
-@mcp.tool()
+@tool()
 def status() -> dict:
     """Check the connection to Inkscape and report Inkscape and bridge versions."""
     bridge.call("ping")
     return bridge.call("version")
 
 
-@mcp.tool()
+@tool()
 def get_state() -> str:
     """Return the SVG source of the active Inkscape document."""
     return bridge.call("get_xml")["svg"]
 
 
-@mcp.tool()
+@tool()
 def list_actions(contains: str = "") -> list[dict]:
     """List available Inkscape actions (name, group app/win/doc, param_type).
 
@@ -116,7 +146,7 @@ def list_actions(contains: str = "") -> list[dict]:
     return actions
 
 
-@mcp.tool()
+@tool()
 def run_action(name: str, arg: Any = None) -> dict:
     """Run one Inkscape action on the active document.
 
@@ -127,7 +157,7 @@ def run_action(name: str, arg: Any = None) -> dict:
     return bridge.call("run_action", name=name, arg=arg)
 
 
-@mcp.tool()
+@tool()
 def screenshot(dpi: float = 96.0, area: str = "page") -> Image:
     """Render the active document to PNG (area 'page' or 'drawing') and return the image."""
     result = bridge.call("render_png", dpi=dpi, area=area)
@@ -136,26 +166,23 @@ def screenshot(dpi: float = 96.0, area: str = "page") -> Image:
 
 # ------------------------------------------------------------- F2 tools
 
-@mcp.tool()
+@tool()
 def doc_info() -> dict:
     """Page size in mm, viewBox, user units per mm, current layer and file name."""
     return bridge.call("doc_info")
 
 
-@mcp.tool()
+@tool()
 def new_document(width_mm: float, height_mm: float) -> dict:
     """Open a new document window with a page of width_mm x height_mm (1 user unit = 1 mm)."""
     _positive("width_mm", width_mm)
     _positive("height_mm", height_mm)
-    bridge.call("new_document")  # document with its own window, made active
-    w, h = _fmt(width_mm), _fmt(height_mm)
-    bridge.call("set_attributes", id=":root",
-                attrs={"width": f"{w}mm", "height": f"{h}mm", "viewBox": f"0 0 {w} {h}"},
-                label="InkMCP: page size")
+    # Own window, page size set through the SPDocument API (no stale doc_info).
+    bridge.call("new_document", width_mm=width_mm, height_mm=height_mm)
     return bridge.call("doc_info")
 
 
-@mcp.tool()
+@tool()
 def add_rect(x: float, y: float, width: float, height: float, corner_radius: float = 0.0,
              fill: str | None = None, stroke: str | None = "#000000", stroke_width: float | None = 0.25,
              id: str | None = None) -> dict:
@@ -171,7 +198,7 @@ def add_rect(x: float, y: float, width: float, height: float, corner_radius: flo
     return {"ids": _add(svg, "InkMCP: rectangle")}
 
 
-@mcp.tool()
+@tool()
 def add_circle(cx: float, cy: float, r: float, fill: str | None = None, stroke: str | None = "#000000",
                stroke_width: float | None = 0.25, id: str | None = None) -> dict:
     """Add a circle (mm): centre cx,cy and radius r."""
@@ -182,7 +209,7 @@ def add_circle(cx: float, cy: float, r: float, fill: str | None = None, stroke: 
     return {"ids": _add(svg, "InkMCP: circle")}
 
 
-@mcp.tool()
+@tool()
 def add_ellipse(cx: float, cy: float, rx: float, ry: float, fill: str | None = None,
                 stroke: str | None = "#000000", stroke_width: float | None = 0.25, id: str | None = None) -> dict:
     """Add an ellipse (mm): centre cx,cy and radii rx, ry."""
@@ -194,7 +221,7 @@ def add_ellipse(cx: float, cy: float, rx: float, ry: float, fill: str | None = N
     return {"ids": _add(svg, "InkMCP: ellipse")}
 
 
-@mcp.tool()
+@tool()
 def add_line(x1: float, y1: float, x2: float, y2: float, stroke: str = "#000000",
              stroke_width: float = 0.25, id: str | None = None) -> dict:
     """Add a straight line (mm) from (x1,y1) to (x2,y2)."""
@@ -204,7 +231,7 @@ def add_line(x1: float, y1: float, x2: float, y2: float, stroke: str = "#000000"
     return {"ids": _add(svg, "InkMCP: line")}
 
 
-@mcp.tool()
+@tool()
 def add_path(d: str, fill: str | None = None, stroke: str | None = "#000000",
              stroke_width: float | None = 0.25, id: str | None = None) -> dict:
     """Add a path. `d` is SVG path data with all coordinates in mm (M, L, H, V, C, S, Q, T, A, Z)."""
@@ -213,7 +240,7 @@ def add_path(d: str, fill: str | None = None, stroke: str | None = "#000000",
     return {"ids": _add(svg, "InkMCP: path")}
 
 
-@mcp.tool()
+@tool()
 def add_text(x: float, y: float, text: str, font_size: float = 3.5, font_family: str = "sans-serif",
              anchor: str = "start", fill: str = "#000000", id: str | None = None) -> dict:
     """Add a single-line text (mm). x,y = baseline point; anchor 'start' | 'middle' | 'end'."""
@@ -227,7 +254,7 @@ def add_text(x: float, y: float, text: str, font_size: float = 3.5, font_family:
     return {"ids": _add(svg, "InkMCP: text")}
 
 
-@mcp.tool()
+@tool()
 def set_style(id: str, fill: str | None = None, stroke: str | None = None,
               stroke_width: float | None = None) -> dict:
     """Change fill, stroke color and/or stroke width (mm) of an object; other style properties are kept."""
@@ -249,7 +276,7 @@ def set_style(id: str, fill: str | None = None, stroke: str | None = None,
     return bridge.call("set_attributes", id=id, attrs={"style": style}, label="InkMCP: style")
 
 
-@mcp.tool()
+@tool()
 def move(ids: list[str], dx: float, dy: float) -> dict:
     """Move objects by dx, dy (mm). One undo step per object."""
     k = _upm()
@@ -258,7 +285,7 @@ def move(ids: list[str], dx: float, dy: float) -> dict:
     return {"moved": ids}
 
 
-@mcp.tool()
+@tool()
 def align(ids: list[str], mode: str, relative_to: str = "page") -> dict:
     """Align objects by their geometric bounding box.
 
@@ -315,7 +342,7 @@ _BOOLEAN = {
 }
 
 
-@mcp.tool()
+@tool()
 def boolean(op: str, ids: list[str]) -> dict:
     """Boolean operation: union | difference | intersection | exclusion | division.
 
@@ -333,7 +360,7 @@ def boolean(op: str, ids: list[str]) -> dict:
     return {"created": sorted(after - before), "removed": sorted(before - after)}
 
 
-@mcp.tool()
+@tool()
 def object_to_path(ids: list[str]) -> dict:
     """Convert objects (rect, circle, text, ...) to paths."""
     before = _object_ids()
@@ -343,25 +370,25 @@ def object_to_path(ids: list[str]) -> dict:
     return {"created": sorted(after - before), "removed": sorted(before - after)}
 
 
-@mcp.tool()
+@tool()
 def delete_objects(ids: list[str]) -> dict:
     """Delete objects by id (one undo step)."""
     return bridge.call("delete_objects", ids=ids)
 
 
-@mcp.tool()
+@tool()
 def get_objects(max_depth: int = 3) -> dict:
     """List drawable objects: id, tag, label, layer flag, depth and geometric bbox in mm."""
     return bridge.call("list_objects", max_depth=max_depth)
 
 
-@mcp.tool()
+@tool()
 def get_bbox(ids: list[str]) -> dict:
     """Geometric and visual (with stroke) bounding boxes of objects, in mm."""
     return bridge.call("get_bbox", ids=ids)
 
 
-@mcp.tool()
+@tool()
 def add_layer(name: str, make_current: bool = True) -> dict:
     """Create a top-level layer and optionally make it the current layer."""
     svg = f'<g inkscape:groupmode="layer" inkscape:label={quoteattr(name)}/>'
@@ -371,25 +398,204 @@ def add_layer(name: str, make_current: bool = True) -> dict:
     return {"ids": ids}
 
 
-@mcp.tool()
+@tool()
 def set_current_layer(id: str) -> dict:
     """Make the layer with this id the current layer (where new objects are added)."""
     return bridge.call("set_current_layer", id=id)
 
 
-@mcp.tool()
+@tool()
 def undo() -> dict:
     """Undo the last step."""
     return bridge.call("run_action", name="undo", arg=None)
 
 
-@mcp.tool()
+@tool()
 def redo() -> dict:
     """Redo the last undone step."""
     return bridge.call("run_action", name="redo", arg=None)
 
 
+# ------------------------------------------------------------- F3 tools
+
+@tool()
+def set_page_size(width_mm: float, height_mm: float) -> dict:
+    """Resize the page (mm) keeping the document scale: existing objects are not resized."""
+    _positive("width_mm", width_mm)
+    _positive("height_mm", height_mm)
+    return bridge.call("set_page_size", width_mm=width_mm, height_mm=height_mm)
+
+
+def _abs_path(path: str) -> str:
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        raise ValueError(f"path must be absolute: {path}")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return str(p)
+
+
+@tool()
+def save_document(path: str) -> dict:
+    """Save the active document as Inkscape SVG at an absolute path; it becomes the document file.
+
+    A plan kept in memory is written next to it (<name>.inkmcp-plan.json).
+    """
+    r = bridge.call("save_document", path=_abs_path(path))
+    if _plan_mem.get(_UNSAVED) is not None:
+        _write_plan(r["path"], _plan_mem.pop(_UNSAVED))
+    return r
+
+
+EXPORT_TIMEOUT = 180.0  # s; Python extensions (DXF) are slow, especially the first time
+
+_EXPORT = {
+    "svg": "org.inkscape.output.svg.inkscape",
+    "plain_svg": "org.inkscape.output.svg.plain",
+    "pdf": "org.inkscape.output.pdf.cairorenderer",  # cairo-renderer-pdf-out.cpp
+    "dxf_r14": "org.ekips.output.dxf_outlines",
+    "dxf_r12": "org.inkscape.output.dxf_twelve",
+}
+
+
+@tool()
+def export(path: str, format: str, text_to_path: bool = False, area: str = "page", dpi: float = 96.0) -> dict:
+    """Export the active document to an absolute path.
+
+    format: svg | plain_svg | pdf | dxf_r14 | dxf_r12 | png.
+    text_to_path: convert texts to paths in the exported file only (the document is restored).
+    area and dpi apply to png only ('page' or 'drawing').
+    """
+    path = _abs_path(path)
+    if format == "png":
+        return bridge.call("render_png", path=path, dpi=dpi, area=area)
+    if format not in _EXPORT:
+        raise ValueError(f"format must be one of {sorted(_EXPORT) + ['png']}")
+    converted = False
+    if text_to_path:
+        texts = [o["id"] for o in bridge.call("list_objects", max_depth=10)["objects"]
+                 if o["id"] and o["tag"] == "svg:text"]
+        if texts:
+            bridge.call("select", ids=texts)
+            bridge.call("run_action", name="object-to-path", arg=None)
+            converted = True
+    try:
+        return bridge.call("export_document", _timeout=EXPORT_TIMEOUT, path=path, extension_id=_EXPORT[format])
+    finally:
+        if converted:
+            bridge.call("run_action", name="undo", arg=None)
+
+
+def _snapshot_dir() -> Path:
+    fn = bridge.call("doc_info").get("filename")
+    if fn:
+        p = Path(fn)
+        return p.with_name(p.stem + ".snapshots")
+    return Path(tempfile.gettempdir()) / "inkmcp-snapshots" / "untitled"
+
+
+_NAME = re.compile(r"^[A-Za-z0-9 _.-]{1,64}$")
+
+
+@tool()
+def snapshot(name: str) -> dict:
+    """Save a named copy of the active document (the document file name does not change).
+
+    Saved document: <name>.snapshots/ next to it; unsaved: a temporary folder.
+    """
+    if not _NAME.match(name):
+        raise ValueError("name: 1-64 characters among letters, digits, space, _ . -")
+    d = _snapshot_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    return bridge.call("save_copy", path=str(d / f"{name}.svg"))
+
+
+@tool()
+def list_snapshots() -> list[dict]:
+    """List snapshots of the active document (name, path, size)."""
+    d = _snapshot_dir()
+    if not d.is_dir():
+        return []
+    return [{"name": f.stem, "path": str(f), "bytes": f.stat().st_size} for f in sorted(d.glob("*.svg"))]
+
+
+@tool()
+def restore_snapshot(name: str) -> dict:
+    """Open a snapshot in a NEW window; the current document is left untouched."""
+    f = _snapshot_dir() / f"{name}.svg"
+    if not f.is_file():
+        raise ValueError(f"snapshot not found: {name}")
+    return bridge.call("open_document", path=str(f))
+
+
+# Plan of numbered steps, as in ClaudeCAD. Stored next to the saved document
+# (<name>.inkmcp-plan.json); kept in memory while the document is unsaved.
+_UNSAVED = "<unsaved>"
+_plan_mem: dict[str, list] = {}
+_STATUS = ("todo", "doing", "done", "error", "skipped")
+
+
+def _plan_file(fn: str) -> Path:
+    p = Path(fn)
+    return p.with_name(p.stem + ".inkmcp-plan.json")
+
+
+def _write_plan(fn: str, steps: list) -> None:
+    _plan_file(fn).write_text(json.dumps({"steps": steps}, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _load_plan() -> tuple[str | None, list]:
+    fn = bridge.call("doc_info").get("filename")
+    if fn:
+        f = _plan_file(fn)
+        if f.is_file():
+            return fn, json.loads(f.read_text(encoding="utf-8")).get("steps", [])
+        return fn, []
+    return None, _plan_mem.get(_UNSAVED, [])
+
+
+def _store_plan(fn: str | None, steps: list) -> None:
+    if fn:
+        _write_plan(fn, steps)
+    else:
+        _plan_mem[_UNSAVED] = steps
+
+
+@tool()
+def get_plan() -> dict:
+    """Return the plan of the active document: numbered steps with status."""
+    fn, steps = _load_plan()
+    return {"document": fn, "steps": steps}
+
+
+@tool()
+def update_plan(steps: list[str]) -> dict:
+    """Replace the plan with these step descriptions (all 'todo'), numbered from 1."""
+    fn, _ = _load_plan()
+    new = [{"n": i + 1, "text": t, "status": "todo"} for i, t in enumerate(steps)]
+    _store_plan(fn, new)
+    return {"document": fn, "steps": new}
+
+
+@tool()
+def set_step_status(n: int, status: str, note: str = "") -> dict:
+    """Set the status of plan step n: todo | doing | done | error | skipped (optional note)."""
+    if status not in _STATUS:
+        raise ValueError(f"status must be one of {_STATUS}")
+    fn, steps = _load_plan()
+    for s in steps:
+        if s["n"] == n:
+            s["status"] = status
+            if note:
+                s["note"] = note
+            break
+    else:
+        raise ValueError(f"no step {n}")
+    _store_plan(fn, steps)
+    return {"document": fn, "steps": steps}
+
+
 def main() -> None:
+    print(singleton.claim(), file=sys.stderr)
     try:
         mcp.run()
     except BridgeError as e:  # pragma: no cover

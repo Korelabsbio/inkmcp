@@ -44,13 +44,18 @@ class BridgeClient:
                 self._sock = None
                 self._file = None
 
-    def call(self, cmd: str, **params):
-        """Send one request and return its result; raise BridgeError on failure."""
-        with self._lock:
-            return self._call(cmd, params)
+    def call(self, cmd: str, _timeout: float | None = None, **params):
+        """Send one request and return its result; raise BridgeError on failure.
 
-    def _call(self, cmd: str, params: dict):
+        `_timeout` overrides the default timeout for slow commands (exports that
+        run Python extensions can take well over 30 s on the first run).
+        """
+        with self._lock:
+            return self._call(cmd, params, _timeout)
+
+    def _call(self, cmd: str, params: dict, timeout: float | None = None):
         self._connect()
+        self._sock.settimeout(timeout or self.timeout)
         req_id = next(self._ids)
         line = json.dumps({"id": req_id, "cmd": cmd, "params": params}) + "\n"
         try:

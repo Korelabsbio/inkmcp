@@ -140,7 +140,18 @@ if(WIN32)
     ${MINGW_BIN}/smime[0-9]*.dll
     ${MINGW_BIN}/tcl[0-9]*.dll
     ${MINGW_BIN}/tk[0-9]*.dll
-    ${MINGW_BIN}/zlib1.dll)
+    ${MINGW_BIN}/zlib1.dll
+    ${MINGW_BIN}/libcrypto-4*.dll
+    ${MINGW_BIN}/libssl-4*.dll
+    ${MINGW_BIN}/libgnutls-[0-9]*.dll
+    ${MINGW_BIN}/libnettle-[0-9]*.dll
+    ${MINGW_BIN}/libhogweed-[0-9]*.dll
+    ${MINGW_BIN}/libp11-kit-[0-9]*.dll
+    ${MINGW_BIN}/libtasn1-[0-9]*.dll
+    ${MINGW_BIN}/libavif-[0-9]*.dll
+    ${MINGW_BIN}/libjasper*.dll
+    ${MINGW_BIN}/libx264-[0-9]*.dll
+    ${MINGW_BIN}/libz-1.dll)  # InkMCP: zlib name used by current MSYS2 Python (added 2026-12-16, Kore Anodos)
   INSTALL(FILES ${MINGW_LIBS} DESTINATION bin)
   # There are differences for 64-Bit and 32-Bit build environments.
   if(HAVE_MINGW64)
