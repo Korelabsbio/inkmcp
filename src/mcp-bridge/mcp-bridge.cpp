@@ -4,6 +4,13 @@
  * the running Inkscape instance.
  *
  * Added by Kore Anodos, 2026-12-15 (InkMCP fork of Inkscape 1.4.4).
+ * F2 commands (doc_info, add_svg, set_attributes, delete_objects, select,
+ * get_bbox, list_objects, set_current_layer, new_document) added 2026-12-16.
+ * Fix 2026-12-16: the target layer must belong to the active document
+ * (the "file-new" action creates a document without a window/desktop).
+ * Fix 2026-12-16: all geometry is in root user units. SPItem::i2doc_affine()
+ * includes the root viewBox scale (root->c2p, i.e. page px), so
+ * i2anc_affine(item, root) is used instead.
  *
  * Design notes
  * - Networking uses the plain GIO C API (GSocketService). Its callbacks run on
@@ -27,10 +34,22 @@
 #include <giomm.h>
 #include <glibmm.h>
 
+#include "desktop.h"
+#include "document-undo.h"
 #include "document.h"
+#include "gc-anchored.h"
 #include "inkscape-application.h"
 #include "inkscape-version.h"
 #include "inkscape-window.h"
+#include "layer-manager.h"
+#include "object/sp-item-group.h"
+#include "object/sp-item.h"
+#include "object/sp-root.h"
+#include "selection.h"
+#include "svg/svg.h"
+#include "util/cast.h"
+#include "util/units.h"
+#include "xml/node.h"
 #include "xml/repr.h"
 
 #include "mcp-bridge/third_party/json.hpp"
@@ -42,7 +61,7 @@ namespace MCPBridge {
 
 namespace {
 
-constexpr char const *BRIDGE_VERSION = "0.1.0";
+constexpr char const *BRIDGE_VERSION = "0.2.2";
 
 struct State
 {
@@ -246,6 +265,327 @@ json cmd_render_png(json const &params)
     return {{"path", path}, {"bytes", static_cast<long long>(st.st_size)}};
 }
 
+
+// ------------------------------------------------------------ F2 commands
+
+constexpr char const *UNDO_ICON = "";
+
+/// SVG user units per millimetre of the active document (from width and viewBox).
+double user_per_mm(SPDocument *doc)
+{
+    double w_mm = doc->getWidth().value("mm");
+    Geom::Rect vb = doc->getViewBox();
+    if (w_mm <= 0 || vb.width() <= 0) {
+        throw BridgeError("document has no usable width/viewBox");
+    }
+    return vb.width() / w_mm;
+}
+
+/// Active desktop, only if it shows `doc` (after "file-new" the active
+/// document may have no desktop while another window is still active).
+SPDesktop *desktop_for(SPDocument *doc)
+{
+    auto *dt = g.app->get_active_desktop();
+    return (dt && dt->getDocument() == doc) ? dt : nullptr;
+}
+
+/// Layer where new objects go: current layer of the desktop showing `doc`;
+/// without one, the first top-level layer of `doc`, else its root.
+SPGroup *target_layer(SPDocument *doc)
+{
+    if (auto *dt = desktop_for(doc)) {
+        if (auto *layer = dt->layerManager().currentLayer(); layer && layer->document == doc) {
+            return layer;
+        }
+    }
+    for (auto &child : doc->getRoot()->children) {
+        if (auto *grp = cast<SPGroup>(&child); grp && grp->isLayer()) {
+            return grp;
+        }
+    }
+    return doc->getRoot();
+}
+
+/// Object by id; the special id ":root" is the <svg> root element.
+SPObject *require_object(SPDocument *doc, std::string const &id)
+{
+    if (id == ":root") {
+        return doc->getRoot();
+    }
+    auto *obj = doc->getObjectById(id);
+    if (!obj) {
+        throw BridgeError("no object with id '" + id + "'");
+    }
+    return obj;
+}
+
+json rect_json(Geom::OptRect const &r, double upm)
+{
+    if (!r) {
+        return nullptr;
+    }
+    return {{"x", r->left() / upm}, {"y", r->top() / upm}, {"width", r->width() / upm}, {"height", r->height() / upm}};
+}
+
+json cmd_doc_info()
+{
+    auto *doc = require_document();
+    Geom::Rect vb = doc->getViewBox();
+    auto *layer = target_layer(doc);
+    char const *lid = layer->getId();
+    char const *llabel = layer->label();
+    auto *unit = doc->getDisplayUnit();
+    return {{"width_mm", doc->getWidth().value("mm")},
+            {"height_mm", doc->getHeight().value("mm")},
+            {"viewbox", {vb.left(), vb.top(), vb.width(), vb.height()}},
+            {"user_per_mm", user_per_mm(doc)},
+            {"display_unit", unit ? json(unit->abbr.raw()) : json(nullptr)},
+            {"layer_id", lid ? json(lid) : json(nullptr)},
+            {"layer_label", llabel ? json(llabel) : json(nullptr)},
+            {"layer_is_root", layer == doc->getRoot()},
+            {"filename", doc->getDocumentFilename() ? json(doc->getDocumentFilename()) : json(nullptr)}};
+}
+
+/// Insert an SVG fragment (one or more elements, coordinates in document user
+/// units) into the target layer as one undo step. Returns the ids created.
+json cmd_add_svg(json const &params)
+{
+    auto *doc = require_document();
+    std::string frag = params.value("svg", std::string());
+    if (frag.empty()) {
+        throw BridgeError("missing params.svg");
+    }
+    std::string undo_label = params.value("label", std::string("InkMCP: add"));
+
+    std::string buf = "<svg xmlns=\"http://www.w3.org/2000/svg\""
+                      " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+                      " xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\""
+                      " xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\">" +
+                      frag + "</svg>";
+    Inkscape::XML::Document *src = sp_repr_read_mem(buf.c_str(), static_cast<int>(buf.size()), SP_SVG_NS_URI);
+    if (!src || !src->root()) {
+        if (src) {
+            Inkscape::GC::release(src);
+        }
+        throw BridgeError("invalid SVG fragment");
+    }
+
+    std::string parent = params.value("parent", std::string("layer"));
+    if (parent != "layer" && parent != "root") {
+        throw BridgeError("parent must be 'layer' or 'root'");
+    }
+    SPGroup *layer = parent == "root" ? doc->getRoot() : target_layer(doc);
+    // Coordinates are given in root user units: compensate a transformed layer
+    // (transform up to, but excluding, the root and its viewBox scale).
+    Geom::Affine comp = Geom::identity();
+    if (layer != doc->getRoot()) {
+        Geom::Affine l2root = i2anc_affine(layer, doc->getRoot());
+        if (!l2root.isIdentity()) {
+            comp = l2root.inverse();
+        }
+    }
+
+    std::vector<Inkscape::XML::Node *> added;
+    for (auto *child = src->root()->firstChild(); child; child = child->next()) {
+        if (child->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
+            continue;
+        }
+        Inkscape::XML::Node *dup = child->duplicate(doc->getReprDoc());
+        if (!comp.isIdentity()) {
+            Geom::Affine t = Geom::identity();
+            if (char const *ts = dup->attribute("transform")) {
+                sp_svg_transform_read(ts, &t);
+            }
+            dup->setAttribute("transform", sp_svg_transform_write(t * comp));
+        }
+        if (layer->getRepr()->document() != dup->document()) {
+            // Never reach the g_assert in SimpleNode::addChild.
+            Inkscape::GC::release(dup);
+            Inkscape::GC::release(src);
+            throw BridgeError("internal: target layer does not belong to the active document");
+        }
+        layer->getRepr()->appendChild(dup);
+        added.push_back(dup);
+        Inkscape::GC::release(dup);
+    }
+    Inkscape::GC::release(src);
+
+    if (added.empty()) {
+        throw BridgeError("SVG fragment contains no elements");
+    }
+    doc->ensureUpToDate();
+    DocumentUndo::done(doc, undo_label, UNDO_ICON);
+
+    json ids = json::array();
+    for (auto *n : added) {
+        char const *id = n->attribute("id");
+        ids.push_back(id ? json(id) : json(nullptr));
+    }
+    return {{"ids", ids}, {"layer_id", layer->getId() ? json(layer->getId()) : json(nullptr)}};
+}
+
+/// Set (string) or remove (null) attributes of one object, as one undo step.
+json cmd_set_attributes(json const &params)
+{
+    auto *doc = require_document();
+    auto *obj = require_object(doc, params.value("id", std::string()));
+    if (!params.contains("attrs") || !params["attrs"].is_object() || params["attrs"].empty()) {
+        throw BridgeError("params.attrs must be a non-empty object");
+    }
+    auto *repr = obj->getRepr();
+    for (auto const &[k, v] : params["attrs"].items()) {
+        if (k == "id") {
+            throw BridgeError("changing 'id' is not allowed");
+        }
+        if (v.is_null()) {
+            repr->removeAttribute(k.c_str());
+        } else if (v.is_string()) {
+            repr->setAttribute(k.c_str(), v.get<std::string>().c_str());
+        } else if (v.is_number()) {
+            repr->setAttribute(k.c_str(), v.dump().c_str());
+        } else {
+            throw BridgeError("attribute '" + k + "' must be string, number or null");
+        }
+    }
+    doc->ensureUpToDate();
+    DocumentUndo::done(doc, params.value("label", std::string("InkMCP: set attributes")), UNDO_ICON);
+    return {{"id", obj->getId()}};
+}
+
+json cmd_delete_objects(json const &params)
+{
+    auto *doc = require_document();
+    if (!params.contains("ids") || !params["ids"].is_array() || params["ids"].empty()) {
+        throw BridgeError("params.ids must be a non-empty array");
+    }
+    std::vector<SPObject *> objs;
+    for (auto const &id : params["ids"]) {
+        auto *obj = require_object(doc, id.get<std::string>()); // all ids checked before deleting
+        if (obj == doc->getRoot()) {
+            throw BridgeError("cannot delete the root element");
+        }
+        objs.push_back(obj);
+    }
+    if (auto *sel = g.app->get_active_selection()) {
+        sel->clear();
+    }
+    for (auto *obj : objs) {
+        obj->deleteObject();
+    }
+    DocumentUndo::done(doc, params.value("label", std::string("InkMCP: delete")), UNDO_ICON);
+    return {{"deleted", static_cast<int>(objs.size())}};
+}
+
+json cmd_select(json const &params)
+{
+    auto *doc = require_document();
+    auto *sel = g.app->get_active_selection();
+    if (!sel) {
+        throw BridgeError("no active selection");
+    }
+    std::vector<Inkscape::XML::Node *> reprs;
+    if (params.contains("ids")) {
+        if (!params["ids"].is_array()) {
+            throw BridgeError("params.ids must be an array");
+        }
+        for (auto const &id : params["ids"]) {
+            reprs.push_back(require_object(doc, id.get<std::string>())->getRepr());
+        }
+    }
+    if (reprs.empty()) {
+        sel->clear();
+    } else {
+        sel->setReprList(reprs);
+    }
+    return {{"selected", static_cast<int>(reprs.size())}};
+}
+
+json cmd_get_bbox(json const &params)
+{
+    auto *doc = require_document();
+    doc->ensureUpToDate();
+    double upm = user_per_mm(doc);
+    if (!params.contains("ids") || !params["ids"].is_array()) {
+        throw BridgeError("params.ids must be an array");
+    }
+    json out = json::object();
+    for (auto const &idj : params["ids"]) {
+        auto id = idj.get<std::string>();
+        auto *item = cast<SPItem>(require_object(doc, id));
+        if (!item) {
+            throw BridgeError("object '" + id + "' is not a drawable item");
+        }
+        Geom::Affine i2root = i2anc_affine(item, doc->getRoot());
+        out[id] = {{"geometric", rect_json(item->geometricBounds(i2root), upm)},
+                   {"visual", rect_json(item->visualBounds(i2root), upm)}};
+    }
+    return {{"unit", "mm"}, {"bbox", out}};
+}
+
+json cmd_set_current_layer(json const &params)
+{
+    auto *doc = require_document();
+    auto *grp = cast<SPGroup>(require_object(doc, params.value("id", std::string())));
+    if (!grp || !(grp->isLayer() || grp == doc->getRoot())) {
+        throw BridgeError("object is not a layer");
+    }
+    auto *dt = desktop_for(doc);
+    if (!dt) {
+        throw BridgeError("the active document has no window");
+    }
+    dt->layerManager().setCurrentLayer(grp);
+    return {{"layer_id", grp->getId() ? json(grp->getId()) : json(nullptr)}};
+}
+
+/// New document in its own window; that window becomes active (window_open()
+/// sets active window, desktop, selection and document consistently).
+json cmd_new_document()
+{
+    SPDocument *doc = g.app->document_new("");
+    if (!doc) {
+        throw BridgeError("cannot create a new document");
+    }
+    InkscapeWindow *win = g.app->create_window(doc, false);
+    if (!win) {
+        throw BridgeError("cannot open a window for the new document");
+    }
+    doc->ensureUpToDate();
+    return {{"ok", true}};
+}
+
+void list_items(json &out, SPObject *parent, double upm, int depth, int max_depth)
+{
+    for (auto &child : parent->children) {
+        auto *item = cast<SPItem>(&child);
+        if (!item) {
+            continue; // defs, metadata, namedview, ...
+        }
+        auto *grp = cast<SPGroup>(item);
+        char const *id = item->getId();
+        char const *lbl = item->getAttribute("inkscape:label");
+        json e = {{"id", id ? json(id) : json(nullptr)},
+                  {"tag", item->getRepr()->name()},
+                  {"label", lbl ? json(lbl) : json(nullptr)},
+                  {"layer", grp && grp->isLayer()},
+                  {"depth", depth},
+                  {"bbox", rect_json(item->geometricBounds(i2anc_affine(item, item->document->getRoot())), upm)}};
+        out.push_back(e);
+        if (grp && depth < max_depth) {
+            list_items(out, grp, upm, depth + 1, max_depth);
+        }
+    }
+}
+
+json cmd_list_objects(json const &params)
+{
+    auto *doc = require_document();
+    doc->ensureUpToDate();
+    int max_depth = params.value("max_depth", 3);
+    json out = json::array();
+    list_items(out, doc->getRoot(), user_per_mm(doc), 0, max_depth);
+    return {{"unit", "mm"}, {"objects", out}};
+}
+
 json dispatch(std::string const &cmd, json const &params)
 {
     if (cmd == "ping") {
@@ -270,6 +610,33 @@ json dispatch(std::string const &cmd, json const &params)
     }
     if (cmd == "render_png") {
         return cmd_render_png(params);
+    }
+    if (cmd == "doc_info") {
+        return cmd_doc_info();
+    }
+    if (cmd == "add_svg") {
+        return cmd_add_svg(params);
+    }
+    if (cmd == "set_attributes") {
+        return cmd_set_attributes(params);
+    }
+    if (cmd == "delete_objects") {
+        return cmd_delete_objects(params);
+    }
+    if (cmd == "select") {
+        return cmd_select(params);
+    }
+    if (cmd == "get_bbox") {
+        return cmd_get_bbox(params);
+    }
+    if (cmd == "list_objects") {
+        return cmd_list_objects(params);
+    }
+    if (cmd == "set_current_layer") {
+        return cmd_set_current_layer(params);
+    }
+    if (cmd == "new_document") {
+        return cmd_new_document();
     }
     throw BridgeError("unknown command: " + cmd);
 }

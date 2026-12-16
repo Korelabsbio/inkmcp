@@ -4,6 +4,7 @@
 import json
 import os
 import socket
+import threading
 from itertools import count
 
 
@@ -19,6 +20,8 @@ class BridgeClient:
         self._sock: socket.socket | None = None
         self._file = None
         self._ids = count(1)
+        # MCP tools may run in parallel threads: one request/response at a time.
+        self._lock = threading.Lock()
 
     def _connect(self) -> None:
         if self._sock is not None:
@@ -43,6 +46,10 @@ class BridgeClient:
 
     def call(self, cmd: str, **params):
         """Send one request and return its result; raise BridgeError on failure."""
+        with self._lock:
+            return self._call(cmd, params)
+
+    def _call(self, cmd: str, params: dict):
         self._connect()
         req_id = next(self._ids)
         line = json.dumps({"id": req_id, "cmd": cmd, "params": params}) + "\n"

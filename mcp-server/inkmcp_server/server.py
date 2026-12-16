@@ -1,15 +1,95 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""InkMCP server - phase F1 tools: status, get_state, list_actions, run_action, screenshot."""
+"""InkMCP server.
 
+F1 tools: status, get_state, list_actions, run_action, screenshot.
+F2 tools (all lengths in millimetres, origin top-left of the page, y downwards):
+doc_info, new_document, add_rect, add_circle, add_ellipse, add_line, add_path,
+add_text, set_style, move, align, boolean, object_to_path, delete_objects,
+get_objects, get_bbox, add_layer, set_current_layer, undo, redo.
+
+Every bridge command that modifies the document creates exactly one undo step.
+"""
+
+import xml.etree.ElementTree as ET
 from typing import Any
+from xml.sax.saxutils import escape, quoteattr
 
 from mcp.server.mcpserver import Image, MCPServer
 
 from .bridge import BridgeClient, BridgeError
+from .svgpath import scale_path
 
 mcp = MCPServer("inkmcp")
 bridge = BridgeClient()
 
+
+# ------------------------------------------------------------------ helpers
+
+def _fmt(v: float) -> str:
+    s = f"{v:.6f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def _upm() -> float:
+    return float(bridge.call("doc_info")["user_per_mm"])
+
+
+def _positive(name: str, v: float) -> None:
+    if v is None or v <= 0:
+        raise ValueError(f"{name} must be > 0 (got {v})")
+
+
+def _style(fill: str | None, stroke: str | None, stroke_width_mm: float | None, upm: float) -> str:
+    parts = [f"fill:{fill or 'none'}", f"stroke:{stroke or 'none'}"]
+    if stroke and stroke != "none":
+        sw = 0.25 if stroke_width_mm is None else stroke_width_mm
+        if sw < 0:
+            raise ValueError("stroke_width must be >= 0")
+        parts.append(f"stroke-width:{_fmt(sw * upm)}")
+    return ";".join(parts)
+
+
+def _id_attr(obj_id: str | None) -> str:
+    return f" id={quoteattr(obj_id)}" if obj_id else ""
+
+
+def _add(svg: str, label: str, parent: str = "layer") -> list[str]:
+    return bridge.call("add_svg", svg=svg, label=label, parent=parent)["ids"]
+
+
+def _element(obj_id: str) -> ET.Element:
+    root = ET.fromstring(bridge.call("get_xml")["svg"])
+    for el in root.iter():
+        if el.get("id") == obj_id:
+            return el
+    raise BridgeError(f"no object with id '{obj_id}'")
+
+
+def _object_ids() -> set[str]:
+    objs = bridge.call("list_objects", max_depth=10)["objects"]
+    return {o["id"] for o in objs if o["id"]}
+
+
+def _bboxes(ids: list[str]) -> dict[str, dict]:
+    res = bridge.call("get_bbox", ids=ids)["bbox"]
+    out = {}
+    for i in ids:
+        g = res[i]["geometric"]
+        if g is None:
+            raise BridgeError(f"object '{i}' has no bounding box")
+        out[i] = g
+    return out
+
+
+def _translate(obj_id: str, dx_user: float, dy_user: float, label: str) -> None:
+    el = _element(obj_id)
+    old = el.get("transform")
+    t = f"translate({_fmt(dx_user)},{_fmt(dy_user)})"
+    new = f"{t} {old}" if old else t
+    bridge.call("set_attributes", id=obj_id, attrs={"transform": new}, label=label)
+
+
+# ------------------------------------------------------------- F1 tools
 
 @mcp.tool()
 def status() -> dict:
@@ -52,6 +132,261 @@ def screenshot(dpi: float = 96.0, area: str = "page") -> Image:
     """Render the active document to PNG (area 'page' or 'drawing') and return the image."""
     result = bridge.call("render_png", dpi=dpi, area=area)
     return Image(path=result["path"])
+
+
+# ------------------------------------------------------------- F2 tools
+
+@mcp.tool()
+def doc_info() -> dict:
+    """Page size in mm, viewBox, user units per mm, current layer and file name."""
+    return bridge.call("doc_info")
+
+
+@mcp.tool()
+def new_document(width_mm: float, height_mm: float) -> dict:
+    """Open a new document window with a page of width_mm x height_mm (1 user unit = 1 mm)."""
+    _positive("width_mm", width_mm)
+    _positive("height_mm", height_mm)
+    bridge.call("new_document")  # document with its own window, made active
+    w, h = _fmt(width_mm), _fmt(height_mm)
+    bridge.call("set_attributes", id=":root",
+                attrs={"width": f"{w}mm", "height": f"{h}mm", "viewBox": f"0 0 {w} {h}"},
+                label="InkMCP: page size")
+    return bridge.call("doc_info")
+
+
+@mcp.tool()
+def add_rect(x: float, y: float, width: float, height: float, corner_radius: float = 0.0,
+             fill: str | None = None, stroke: str | None = "#000000", stroke_width: float | None = 0.25,
+             id: str | None = None) -> dict:
+    """Add a rectangle (mm). x,y = top-left corner. Colors as CSS (e.g. '#ff0000' or 'none')."""
+    _positive("width", width)
+    _positive("height", height)
+    if corner_radius < 0:
+        raise ValueError("corner_radius must be >= 0")
+    k = _upm()
+    r = f' rx="{_fmt(corner_radius * k)}" ry="{_fmt(corner_radius * k)}"' if corner_radius else ""
+    svg = (f'<rect{_id_attr(id)} x="{_fmt(x * k)}" y="{_fmt(y * k)}" width="{_fmt(width * k)}" '
+           f'height="{_fmt(height * k)}"{r} style="{_style(fill, stroke, stroke_width, k)}"/>')
+    return {"ids": _add(svg, "InkMCP: rectangle")}
+
+
+@mcp.tool()
+def add_circle(cx: float, cy: float, r: float, fill: str | None = None, stroke: str | None = "#000000",
+               stroke_width: float | None = 0.25, id: str | None = None) -> dict:
+    """Add a circle (mm): centre cx,cy and radius r."""
+    _positive("r", r)
+    k = _upm()
+    svg = (f'<circle{_id_attr(id)} cx="{_fmt(cx * k)}" cy="{_fmt(cy * k)}" r="{_fmt(r * k)}" '
+           f'style="{_style(fill, stroke, stroke_width, k)}"/>')
+    return {"ids": _add(svg, "InkMCP: circle")}
+
+
+@mcp.tool()
+def add_ellipse(cx: float, cy: float, rx: float, ry: float, fill: str | None = None,
+                stroke: str | None = "#000000", stroke_width: float | None = 0.25, id: str | None = None) -> dict:
+    """Add an ellipse (mm): centre cx,cy and radii rx, ry."""
+    _positive("rx", rx)
+    _positive("ry", ry)
+    k = _upm()
+    svg = (f'<ellipse{_id_attr(id)} cx="{_fmt(cx * k)}" cy="{_fmt(cy * k)}" rx="{_fmt(rx * k)}" '
+           f'ry="{_fmt(ry * k)}" style="{_style(fill, stroke, stroke_width, k)}"/>')
+    return {"ids": _add(svg, "InkMCP: ellipse")}
+
+
+@mcp.tool()
+def add_line(x1: float, y1: float, x2: float, y2: float, stroke: str = "#000000",
+             stroke_width: float = 0.25, id: str | None = None) -> dict:
+    """Add a straight line (mm) from (x1,y1) to (x2,y2)."""
+    k = _upm()
+    svg = (f'<line{_id_attr(id)} x1="{_fmt(x1 * k)}" y1="{_fmt(y1 * k)}" x2="{_fmt(x2 * k)}" '
+           f'y2="{_fmt(y2 * k)}" style="{_style(None, stroke, stroke_width, k)}"/>')
+    return {"ids": _add(svg, "InkMCP: line")}
+
+
+@mcp.tool()
+def add_path(d: str, fill: str | None = None, stroke: str | None = "#000000",
+             stroke_width: float | None = 0.25, id: str | None = None) -> dict:
+    """Add a path. `d` is SVG path data with all coordinates in mm (M, L, H, V, C, S, Q, T, A, Z)."""
+    k = _upm()
+    svg = f'<path{_id_attr(id)} d="{scale_path(d, k)}" style="{_style(fill, stroke, stroke_width, k)}"/>'
+    return {"ids": _add(svg, "InkMCP: path")}
+
+
+@mcp.tool()
+def add_text(x: float, y: float, text: str, font_size: float = 3.5, font_family: str = "sans-serif",
+             anchor: str = "start", fill: str = "#000000", id: str | None = None) -> dict:
+    """Add a single-line text (mm). x,y = baseline point; anchor 'start' | 'middle' | 'end'."""
+    _positive("font_size", font_size)
+    if anchor not in ("start", "middle", "end"):
+        raise ValueError("anchor must be 'start', 'middle' or 'end'")
+    k = _upm()
+    style = f"font-size:{_fmt(font_size * k)};font-family:{font_family};text-anchor:{anchor};fill:{fill}"
+    svg = (f'<text{_id_attr(id)} x="{_fmt(x * k)}" y="{_fmt(y * k)}" style={quoteattr(style)} '
+           f'xml:space="preserve">{escape(text)}</text>')
+    return {"ids": _add(svg, "InkMCP: text")}
+
+
+@mcp.tool()
+def set_style(id: str, fill: str | None = None, stroke: str | None = None,
+              stroke_width: float | None = None) -> dict:
+    """Change fill, stroke color and/or stroke width (mm) of an object; other style properties are kept."""
+    el = _element(id)
+    props = {}
+    for item in (el.get("style") or "").split(";"):
+        if ":" in item:
+            key, val = item.split(":", 1)
+            props[key.strip()] = val.strip()
+    if fill is not None:
+        props["fill"] = fill
+    if stroke is not None:
+        props["stroke"] = stroke
+    if stroke_width is not None:
+        if stroke_width < 0:
+            raise ValueError("stroke_width must be >= 0")
+        props["stroke-width"] = _fmt(stroke_width * _upm())
+    style = ";".join(f"{a}:{b}" for a, b in props.items())
+    return bridge.call("set_attributes", id=id, attrs={"style": style}, label="InkMCP: style")
+
+
+@mcp.tool()
+def move(ids: list[str], dx: float, dy: float) -> dict:
+    """Move objects by dx, dy (mm). One undo step per object."""
+    k = _upm()
+    for i in ids:
+        _translate(i, dx * k, dy * k, "InkMCP: move")
+    return {"moved": ids}
+
+
+@mcp.tool()
+def align(ids: list[str], mode: str, relative_to: str = "page") -> dict:
+    """Align objects by their geometric bounding box.
+
+    mode: left | right | top | bottom | hcenter | vcenter.
+    relative_to: 'page', 'first' (first id is the reference and does not move) or 'selection'.
+    One undo step per moved object.
+    """
+    if mode not in ("left", "right", "top", "bottom", "hcenter", "vcenter"):
+        raise ValueError("invalid mode")
+    if relative_to not in ("page", "first", "selection"):
+        raise ValueError("invalid relative_to")
+    if not ids:
+        raise ValueError("ids must not be empty")
+    info = bridge.call("doc_info")
+    k = float(info["user_per_mm"])
+    bb = _bboxes(ids)
+    if relative_to == "page":
+        ref = {"x": 0.0, "y": 0.0, "width": info["width_mm"], "height": info["height_mm"]}
+    elif relative_to == "first":
+        ref = bb[ids[0]]
+    else:
+        x0 = min(b["x"] for b in bb.values())
+        y0 = min(b["y"] for b in bb.values())
+        x1 = max(b["x"] + b["width"] for b in bb.values())
+        y1 = max(b["y"] + b["height"] for b in bb.values())
+        ref = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+    targets = ids[1:] if relative_to == "first" else ids
+    for i in targets:
+        b = bb[i]
+        dx = dy = 0.0
+        if mode == "left":
+            dx = ref["x"] - b["x"]
+        elif mode == "right":
+            dx = (ref["x"] + ref["width"]) - (b["x"] + b["width"])
+        elif mode == "hcenter":
+            dx = (ref["x"] + ref["width"] / 2) - (b["x"] + b["width"] / 2)
+        elif mode == "top":
+            dy = ref["y"] - b["y"]
+        elif mode == "bottom":
+            dy = (ref["y"] + ref["height"]) - (b["y"] + b["height"])
+        else:
+            dy = (ref["y"] + ref["height"] / 2) - (b["y"] + b["height"] / 2)
+        if abs(dx) > 1e-9 or abs(dy) > 1e-9:
+            _translate(i, dx * k, dy * k, "InkMCP: align")
+    return {"aligned": targets, "mode": mode, "relative_to": relative_to}
+
+
+_BOOLEAN = {
+    "union": "path-union",
+    "difference": "path-difference",
+    "intersection": "path-intersection",
+    "exclusion": "path-exclusion",
+    "division": "path-division",
+}
+
+
+@mcp.tool()
+def boolean(op: str, ids: list[str]) -> dict:
+    """Boolean operation: union | difference | intersection | exclusion | division.
+
+    Inkscape uses z-order: for 'difference' the upper object is cut from the lower one.
+    Returns the ids that appeared and disappeared.
+    """
+    if op not in _BOOLEAN:
+        raise ValueError(f"op must be one of {sorted(_BOOLEAN)}")
+    if len(ids) < 2:
+        raise ValueError("at least two objects are required")
+    before = _object_ids()
+    bridge.call("select", ids=ids)
+    bridge.call("run_action", name=_BOOLEAN[op], arg=None)
+    after = _object_ids()
+    return {"created": sorted(after - before), "removed": sorted(before - after)}
+
+
+@mcp.tool()
+def object_to_path(ids: list[str]) -> dict:
+    """Convert objects (rect, circle, text, ...) to paths."""
+    before = _object_ids()
+    bridge.call("select", ids=ids)
+    bridge.call("run_action", name="object-to-path", arg=None)
+    after = _object_ids()
+    return {"created": sorted(after - before), "removed": sorted(before - after)}
+
+
+@mcp.tool()
+def delete_objects(ids: list[str]) -> dict:
+    """Delete objects by id (one undo step)."""
+    return bridge.call("delete_objects", ids=ids)
+
+
+@mcp.tool()
+def get_objects(max_depth: int = 3) -> dict:
+    """List drawable objects: id, tag, label, layer flag, depth and geometric bbox in mm."""
+    return bridge.call("list_objects", max_depth=max_depth)
+
+
+@mcp.tool()
+def get_bbox(ids: list[str]) -> dict:
+    """Geometric and visual (with stroke) bounding boxes of objects, in mm."""
+    return bridge.call("get_bbox", ids=ids)
+
+
+@mcp.tool()
+def add_layer(name: str, make_current: bool = True) -> dict:
+    """Create a top-level layer and optionally make it the current layer."""
+    svg = f'<g inkscape:groupmode="layer" inkscape:label={quoteattr(name)}/>'
+    ids = _add(svg, "InkMCP: new layer", parent="root")
+    if make_current and ids and ids[0]:
+        bridge.call("set_current_layer", id=ids[0])
+    return {"ids": ids}
+
+
+@mcp.tool()
+def set_current_layer(id: str) -> dict:
+    """Make the layer with this id the current layer (where new objects are added)."""
+    return bridge.call("set_current_layer", id=id)
+
+
+@mcp.tool()
+def undo() -> dict:
+    """Undo the last step."""
+    return bridge.call("run_action", name="undo", arg=None)
+
+
+@mcp.tool()
+def redo() -> dict:
+    """Redo the last undone step."""
+    return bridge.call("run_action", name="redo", arg=None)
 
 
 def main() -> None:
