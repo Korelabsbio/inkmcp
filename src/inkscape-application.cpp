@@ -5,6 +5,9 @@
  * Copyright (C) 2018 Tavmjong Bah
  *
  * The contents of this file may be used under the GNU General Public License Version 2 or later.
+ *
+ * Modified by Kore Anodos, 2026-12-15 (InkMCP fork): starts the optional MCP bridge
+ * (src/mcp-bridge) at the end of on_startup().
  */
 
 /* Application flow:
@@ -89,6 +92,7 @@
 #include "actions/actions-transform.h"
 #include "actions/actions-tutorial.h"
 #include "actions/actions-window.h"
+#include "mcp-bridge/mcp-bridge.h"   // InkMCP bridge (added 2026-12-15, Kore Anodos)
 #include "debug/logger.h"           // INKSCAPE_DEBUG_LOG support
 #include "extension/db.h"
 #include "extension/effect.h"
@@ -1097,6 +1101,9 @@ InkscapeApplication::on_startup()
 
     // Add tool based shortcut meta-data
     init_tool_shortcuts(this);
+
+    // InkMCP: start the local MCP bridge if INKSCAPE_MCP_BRIDGE_PORT is set (added 2026-12-15, Kore Anodos)
+    Inkscape::MCPBridge::start(this);
 }
 
 // Open document window with default document or pipe. Either this or on_open() is called.

@@ -325,6 +325,7 @@ add_subdirectory(ui)
 add_subdirectory(util)
 add_subdirectory(widgets)
 add_subdirectory(xml)
+add_subdirectory(mcp-bridge)  # InkMCP bridge (added 2026-12-15, Kore Anodos)
 
 # Directories containing lists files that describe building internal libraries
 add_subdirectory(3rdparty)
