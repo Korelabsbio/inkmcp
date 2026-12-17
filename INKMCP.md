@@ -107,7 +107,8 @@ terminates a previous orphan instance of itself at start-up.
 | Status | `status`, `doc_info`, `get_state`, `screenshot` |
 | Document | `new_document`, `set_page_size`, `save_document`, `export` (svg, plain_svg, pdf, png, dxf_r14, dxf_r12) |
 | Shapes | `add_rect`, `add_circle`, `add_ellipse`, `add_line`, `add_path`, `add_text` |
-| Editing | `set_style`, `move`, `align`, `boolean`, `object_to_path`, `delete_objects` |
+| Editing | `set_style` (fill, stroke, gradient, effect), `move`, `align`, `boolean`, `object_to_path`, `delete_objects` |
+| Style | `add_gradient` (linear, vertical/horizontal/diagonal), `add_shadow` (drop shadow, 3D effect) |
 | Layers | `add_layer`, `set_current_layer` |
 | Reading | `get_objects`, `get_bbox` |
 | History | `undo`, `redo`, `snapshot`, `list_snapshots`, `restore_snapshot` |

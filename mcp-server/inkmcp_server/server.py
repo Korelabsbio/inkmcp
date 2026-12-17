@@ -8,6 +8,7 @@ add_text, set_style, move, align, boolean, object_to_path, delete_objects,
 get_objects, get_bbox, add_layer, set_current_layer, undo, redo.
 F3 tools: set_page_size, save_document, export, snapshot, list_snapshots,
 restore_snapshot, get_plan, update_plan, set_step_status.
+Style tools: add_gradient, add_shadow (used through set_style gradient/effect).
 
 Every bridge command that modifies the document creates exactly one undo step.
 """
@@ -256,8 +257,14 @@ def add_text(x: float, y: float, text: str, font_size: float = 3.5, font_family:
 
 @tool()
 def set_style(id: str, fill: str | None = None, stroke: str | None = None,
-              stroke_width: float | None = None) -> dict:
-    """Change fill, stroke color and/or stroke width (mm) of an object; other style properties are kept."""
+              stroke_width: float | None = None, gradient: str | None = None,
+              effect: str | None = None) -> dict:
+    """Change the style of an object; other style properties are kept.
+
+    fill / stroke: CSS colors; stroke_width in mm.
+    gradient: id of a gradient made with add_gradient (sets the fill).
+    effect: id of a filter made with add_shadow, or 'none' to remove the effect.
+    """
     el = _element(id)
     props = {}
     for item in (el.get("style") or "").split(";"):
@@ -266,6 +273,15 @@ def set_style(id: str, fill: str | None = None, stroke: str | None = None,
             props[key.strip()] = val.strip()
     if fill is not None:
         props["fill"] = fill
+    if gradient is not None:
+        _check_id(gradient)
+        props["fill"] = f"url(#{gradient})"
+    if effect is not None:
+        if effect == "none":
+            props.pop("filter", None)
+        else:
+            _check_id(effect)
+            props["filter"] = f"url(#{effect})"
     if stroke is not None:
         props["stroke"] = stroke
     if stroke_width is not None:
@@ -414,6 +430,67 @@ def undo() -> dict:
 def redo() -> dict:
     """Redo the last undone step."""
     return bridge.call("run_action", name="redo", arg=None)
+
+
+# ------------------------------------------------------------- style tools
+
+_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
+
+
+def _check_id(obj_id: str) -> None:
+    if not _ID.match(obj_id):
+        raise ValueError(f"invalid id: {obj_id!r}")
+
+
+_DIRECTIONS = {
+    "vertical": ("0", "0", "0", "1"),     # top -> bottom
+    "horizontal": ("0", "0", "1", "0"),   # left -> right
+    "diagonal": ("0", "0", "1", "1"),     # top-left -> bottom-right
+}
+
+
+@tool()
+def add_gradient(id: str, colors: list[str], direction: str = "vertical") -> dict:
+    """Create a linear gradient (relative to each object it is applied to).
+
+    colors: two or more CSS colors, evenly spaced, from start to end.
+    direction: vertical (top->bottom) | horizontal (left->right) | diagonal.
+    Apply it with set_style(id=<object>, gradient=<returned id>).
+    """
+    _check_id(id)
+    if len(colors) < 2:
+        raise ValueError("at least two colors are required")
+    if direction not in _DIRECTIONS:
+        raise ValueError(f"direction must be one of {sorted(_DIRECTIONS)}")
+    x1, y1, x2, y2 = _DIRECTIONS[direction]
+    n = len(colors)
+    stops = "".join(
+        f'<stop offset="{_fmt(i / (n - 1))}" style={quoteattr(f"stop-color:{c};stop-opacity:1")}/>'
+        for i, c in enumerate(colors))
+    svg = f'<linearGradient id={quoteattr(id)} x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">{stops}</linearGradient>'
+    return {"ids": _add(svg, "InkMCP: gradient", parent="root")}
+
+
+@tool()
+def add_shadow(id: str, dx: float = 1.2, dy: float = 1.2, blur: float = 0.8,
+               opacity: float = 0.35, color: str = "#000000") -> dict:
+    """Create a drop-shadow filter (3D effect). dx, dy, blur in mm; opacity 0..1.
+
+    Apply it with set_style(id=<object>, effect=<returned id>).
+    """
+    _check_id(id)
+    if blur < 0 or not 0 <= opacity <= 1:
+        raise ValueError("blur must be >= 0 and opacity between 0 and 1")
+    k = _upm()
+    svg = (f'<filter id={quoteattr(id)} x="-25%" y="-25%" width="160%" height="160%" '
+           f'style="color-interpolation-filters:sRGB">'
+           f'<feGaussianBlur in="SourceAlpha" stdDeviation="{_fmt(blur * k)}" result="blur"/>'
+           f'<feOffset in="blur" dx="{_fmt(dx * k)}" dy="{_fmt(dy * k)}" result="offset"/>'
+           f'<feFlood flood-color={quoteattr(color)} flood-opacity="{_fmt(opacity)}" result="color"/>'
+           f'<feComposite in="color" in2="offset" operator="in" result="shadow"/>'
+           f'<feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>'
+           f'</filter>')
+    return {"ids": _add(svg, "InkMCP: shadow", parent="root")}
 
 
 # ------------------------------------------------------------- F3 tools
