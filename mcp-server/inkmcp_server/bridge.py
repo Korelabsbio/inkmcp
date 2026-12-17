@@ -12,6 +12,17 @@ class BridgeError(RuntimeError):
     pass
 
 
+class _ConnectionLost(BridgeError):
+    """The TCP connection broke (reset/EOF), e.g. because Inkscape was restarted."""
+
+
+# Commands that do not modify the document: safe to repeat after a reconnection.
+READ_ONLY = frozenset({
+    "ping", "version", "doc_info", "list_actions", "list_objects",
+    "get_xml", "get_bbox", "render_png",
+})
+
+
 class BridgeClient:
     def __init__(self, host: str = "127.0.0.1", port: int | None = None, timeout: float = 30.0):
         self.host = host
@@ -51,7 +62,20 @@ class BridgeClient:
         run Python extensions can take well over 30 s on the first run).
         """
         with self._lock:
-            return self._call(cmd, params, _timeout)
+            reused = self._sock is not None
+            try:
+                return self._call(cmd, params, _timeout)
+            except _ConnectionLost as e:
+                if not reused:
+                    raise BridgeError(str(e)) from e
+                # The kept connection belonged to a previous Inkscape session.
+                if cmd in READ_ONLY:
+                    return self._call(cmd, params, _timeout)  # reconnects once
+                raise BridgeError(
+                    f"connection to Inkscape was reset (Inkscape restarted?): '{cmd}' was NOT "
+                    "retried, to avoid applying it twice. Check the document state "
+                    "(get_objects) and repeat the command if needed."
+                ) from e
 
     def _call(self, cmd: str, params: dict, timeout: float | None = None):
         self._connect()
@@ -62,12 +86,15 @@ class BridgeClient:
             self._file.write(line.encode("utf-8"))
             self._file.flush()
             raw = self._file.readline()
+        except TimeoutError as e:  # the command may still be running: never retried
+            self.close()
+            raise BridgeError(f"bridge I/O error: timed out after {timeout or self.timeout:.0f} s") from e
         except OSError as e:
             self.close()
-            raise BridgeError(f"bridge I/O error: {e}") from e
+            raise _ConnectionLost(f"bridge I/O error: {e}") from e
         if not raw:
             self.close()
-            raise BridgeError("bridge closed the connection")
+            raise _ConnectionLost("bridge closed the connection")
         resp = json.loads(raw)
         if resp.get("id") != req_id:
             self.close()

@@ -27,7 +27,11 @@
 
 #include "mcp-bridge/mcp-bridge.h"
 
+#include <cctype>
 #include <cstdlib>
+#include <limits>
+#include <map>
+#include <memory>
 #include <string>
 #include <tuple>
 
@@ -39,20 +43,24 @@
 #include "desktop.h"
 #include "document-undo.h"
 #include "document.h"
+#include "event.h"
 #include "extension/db.h"
 #include "extension/extension.h"
 #include "extension/output.h"
 #include "extension/system.h"
 #include "gc-anchored.h"
+#include "id-clash.h"
 #include "inkscape-application.h"
 #include "inkscape-version.h"
 #include "inkscape-window.h"
 #include "layer-manager.h"
+#include "object/sp-defs.h"
 #include "object/sp-item-group.h"
 #include "object/sp-item.h"
 #include "object/sp-root.h"
 #include "selection.h"
 #include "svg/svg.h"
+#include "undo-stack-observer.h"
 #include "util/cast.h"
 #include "util/units.h"
 #include "xml/node.h"
@@ -67,7 +75,7 @@ namespace MCPBridge {
 
 namespace {
 
-constexpr char const *BRIDGE_VERSION = "0.3.0";
+constexpr char const *BRIDGE_VERSION = "0.4.0";
 
 struct State
 {
@@ -352,8 +360,46 @@ json cmd_doc_info()
             {"filename", doc->getDocumentFilename() ? json(doc->getDocumentFilename()) : json(nullptr)}};
 }
 
+/// Record the id of every element of a subtree (document order).
+void collect_ids(Inkscape::XML::Node *n, std::map<Inkscape::XML::Node *, std::string> &out)
+{
+    if (n->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
+        return;
+    }
+    if (char const *id = n->attribute("id")) {
+        out[n] = id;
+    }
+    for (auto *c = n->firstChild(); c; c = c->next()) {
+        collect_ids(c, out);
+    }
+}
+
+/// Walk an original subtree and its copy in parallel; report every id that
+/// differs between the fragment as written and the document.
+void diff_ids(Inkscape::XML::Node *src, Inkscape::XML::Node *dup,
+              std::map<Inkscape::XML::Node *, std::string> const &orig, json &renamed)
+{
+    if (src->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
+        return;
+    }
+    auto it = orig.find(src);
+    char const *now = dup->attribute("id");
+    if (it != orig.end() && now && it->second != now) {
+        renamed[it->second] = now;
+    }
+    auto *s = src->firstChild();
+    auto *d = dup->firstChild();
+    for (; s && d; s = s->next(), d = d->next()) {
+        diff_ids(s, d, orig, renamed);
+    }
+}
+
 /// Insert an SVG fragment (one or more elements, coordinates in document user
-/// units) into the target layer as one undo step. Returns the ids created.
+/// units) as one undo step. Ids that already exist in the document are renamed
+/// (old id + "-digits") and references inside the fragment (url(#..), href)
+/// are updated, as Inkscape does on paste. Children of <defs> go into the
+/// document <defs>; an imported gradient equivalent to an existing one with
+/// the same id is not duplicated (the existing one is reused).
 json cmd_add_svg(json const &params)
 {
     auto *doc = require_document();
@@ -368,19 +414,27 @@ json cmd_add_svg(json const &params)
                       " xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\""
                       " xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\">" +
                       frag + "</svg>";
-    Inkscape::XML::Document *src = sp_repr_read_mem(buf.c_str(), static_cast<int>(buf.size()), SP_SVG_NS_URI);
-    if (!src || !src->root()) {
-        if (src) {
-            Inkscape::GC::release(src);
-        }
+
+    std::unique_ptr<SPDocument> imported(
+        SPDocument::createNewDocFromMem(buf.c_str(), static_cast<int>(buf.size()), false));
+    if (!imported || !imported->getRoot()) {
         throw BridgeError("invalid SVG fragment");
     }
+    Inkscape::XML::Node *iroot = imported->getReprRoot();
+    std::map<Inkscape::XML::Node *, std::string> orig;
+    collect_ids(iroot, orig);
+    prevent_id_clashes(imported.get(), doc, false);
 
     std::string parent = params.value("parent", std::string("layer"));
     if (parent != "layer" && parent != "root") {
         throw BridgeError("parent must be 'layer' or 'root'");
     }
     SPGroup *layer = parent == "root" ? doc->getRoot() : target_layer(doc);
+    Inkscape::XML::Node *defs = doc->getDefs() ? doc->getDefs()->getRepr() : nullptr;
+    if (layer->getRepr()->document() != doc->getReprDoc() || (defs && defs->document() != doc->getReprDoc())) {
+        // Never reach the g_assert in SimpleNode::addChild.
+        throw BridgeError("internal: target layer does not belong to the active document");
+    }
     // Coordinates are given in root user units: compensate a transformed layer
     // (transform up to, but excluding, the root and its viewBox scale).
     Geom::Affine comp = Geom::identity();
@@ -391,43 +445,78 @@ json cmd_add_svg(json const &params)
         }
     }
 
+    json renamed = json::object();
+    json reused = json::array();
     std::vector<Inkscape::XML::Node *> added;
-    for (auto *child = src->root()->firstChild(); child; child = child->next()) {
-        if (child->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
-            continue;
-        }
+    std::vector<Inkscape::XML::Node *> added_defs;
+
+    auto insert = [&](Inkscape::XML::Node *child, Inkscape::XML::Node *dest, bool compensate,
+                      std::vector<Inkscape::XML::Node *> &list) {
         Inkscape::XML::Node *dup = child->duplicate(doc->getReprDoc());
-        if (!comp.isIdentity()) {
+        if (compensate && !comp.isIdentity()) {
             Geom::Affine t = Geom::identity();
             if (char const *ts = dup->attribute("transform")) {
                 sp_svg_transform_read(ts, &t);
             }
             dup->setAttribute("transform", sp_svg_transform_write(t * comp));
         }
-        if (layer->getRepr()->document() != dup->document()) {
-            // Never reach the g_assert in SimpleNode::addChild.
-            Inkscape::GC::release(dup);
-            Inkscape::GC::release(src);
-            throw BridgeError("internal: target layer does not belong to the active document");
-        }
-        layer->getRepr()->appendChild(dup);
-        added.push_back(dup);
+        dest->appendChild(dup);
+        diff_ids(child, dup, orig, renamed);
+        list.push_back(dup);
         Inkscape::GC::release(dup);
-    }
-    Inkscape::GC::release(src);
+    };
 
-    if (added.empty()) {
+    for (auto *child = iroot->firstChild(); child; child = child->next()) {
+        if (child->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
+            continue;
+        }
+        std::string name = child->name();
+        if (name == "sodipodi:namedview" || name == "svg:metadata") {
+            continue; // added by the temporary document, never by the caller
+        }
+        if (name == "svg:defs") {
+            for (auto *d = child->firstChild(); d; d = d->next()) {
+                if (d->type() != Inkscape::XML::NodeType::ELEMENT_NODE) {
+                    continue;
+                }
+                char const *id = d->attribute("id");
+                if (id && doc->getObjectById(id)) {
+                    // Not renamed by prevent_id_clashes: equivalent gradient.
+                    reused.push_back(id);
+                    continue;
+                }
+                if (defs) {
+                    insert(d, defs, false, added_defs);
+                } else {
+                    insert(d, layer->getRepr(), false, added_defs);
+                }
+            }
+            continue;
+        }
+        insert(child, layer->getRepr(), true, added);
+    }
+
+    if (added.empty() && added_defs.empty() && reused.empty()) {
         throw BridgeError("SVG fragment contains no elements");
     }
     doc->ensureUpToDate();
-    DocumentUndo::done(doc, undo_label, UNDO_ICON);
-
-    json ids = json::array();
-    for (auto *n : added) {
-        char const *id = n->attribute("id");
-        ids.push_back(id ? json(id) : json(nullptr));
+    if (!added.empty() || !added_defs.empty()) {
+        DocumentUndo::done(doc, undo_label, UNDO_ICON);
     }
-    return {{"ids", ids}, {"layer_id", layer->getId() ? json(layer->getId()) : json(nullptr)}};
+
+    auto ids_of = [](std::vector<Inkscape::XML::Node *> const &v) {
+        json a = json::array();
+        for (auto *n : v) {
+            char const *id = n->attribute("id");
+            a.push_back(id ? json(id) : json(nullptr));
+        }
+        return a;
+    };
+    return {{"ids", ids_of(added)},
+            {"defs_ids", ids_of(added_defs)},
+            {"reused", reused},
+            {"renamed", renamed},
+            {"layer_id", layer->getId() ? json(layer->getId()) : json(nullptr)}};
 }
 
 /// Set (string) or remove (null) attributes of one object, as one undo step.
@@ -678,7 +767,24 @@ json cmd_open_document(json const &params)
     return {{"path", path}};
 }
 
-void list_items(json &out, SPObject *parent, double upm, int depth, int max_depth)
+struct ListQuery
+{
+    double upm;
+    int max_depth;
+    std::string match; // lower-case substring of id or label ("" = all)
+    std::size_t limit;
+    std::size_t total = 0;
+};
+
+std::string lower(std::string s)
+{
+    for (auto &c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+void list_items(json &out, SPObject *parent, ListQuery &q, int depth)
 {
     for (auto &child : parent->children) {
         auto *item = cast<SPItem>(&child);
@@ -688,27 +794,101 @@ void list_items(json &out, SPObject *parent, double upm, int depth, int max_dept
         auto *grp = cast<SPGroup>(item);
         char const *id = item->getId();
         char const *lbl = item->getAttribute("inkscape:label");
-        json e = {{"id", id ? json(id) : json(nullptr)},
-                  {"tag", item->getRepr()->name()},
-                  {"label", lbl ? json(lbl) : json(nullptr)},
-                  {"layer", grp && grp->isLayer()},
-                  {"depth", depth},
-                  {"bbox", rect_json(item->geometricBounds(i2anc_affine(item, item->document->getRoot())), upm)}};
-        out.push_back(e);
-        if (grp && depth < max_depth) {
-            list_items(out, grp, upm, depth + 1, max_depth);
+        bool hit = q.match.empty() || (id && lower(id).find(q.match) != std::string::npos) ||
+                   (lbl && lower(lbl).find(q.match) != std::string::npos);
+        if (hit) {
+            ++q.total;
+            if (out.size() < q.limit) {
+                char const *pid = parent->getId();
+                json e = {{"id", id ? json(id) : json(nullptr)},
+                          {"tag", item->getRepr()->name()},
+                          {"label", lbl ? json(lbl) : json(nullptr)},
+                          {"layer", grp && grp->isLayer()},
+                          {"parent", pid ? json(pid) : json(nullptr)},
+                          {"depth", depth},
+                          {"children", grp ? json(static_cast<int>(grp->getItemCount())) : json(0)},
+                          {"bbox", rect_json(item->geometricBounds(i2anc_affine(item, item->document->getRoot())), q.upm)}};
+                out.push_back(e);
+            }
+        }
+        if (grp && depth < q.max_depth) {
+            list_items(out, grp, q, depth + 1);
         }
     }
 }
 
+/// params: parent (id, default the root), max_depth (default 3, depth 0 =
+/// direct children of parent), match (substring of id or label, case
+/// insensitive), limit (default 200, 0 = no limit).
 json cmd_list_objects(json const &params)
 {
     auto *doc = require_document();
     doc->ensureUpToDate();
-    int max_depth = params.value("max_depth", 3);
+    SPObject *start = doc->getRoot();
+    std::string pid = params.value("parent", std::string());
+    if (!pid.empty()) {
+        start = doc->getObjectById(pid);
+        if (!start || !cast<SPGroup>(start)) {
+            throw BridgeError("no group or layer with id '" + pid + "'");
+        }
+    }
+    int lim = params.value("limit", 200);
+    ListQuery q{user_per_mm(doc), params.value("max_depth", 3), lower(params.value("match", std::string())),
+                lim <= 0 ? std::numeric_limits<std::size_t>::max() : static_cast<std::size_t>(lim)};
     json out = json::array();
-    list_items(out, doc->getRoot(), user_per_mm(doc), 0, max_depth);
-    return {{"unit", "mm"}, {"objects", out}};
+    list_items(out, start, q, 0);
+    return {{"unit", "mm"},
+            {"parent", start->getId() ? json(start->getId()) : json(nullptr)},
+            {"objects", out},
+            {"total", q.total},
+            {"truncated", q.total > out.size()}};
+}
+
+/// Captures the description of the event undone or redone.
+class EventCatcher : public Inkscape::UndoStackObserver
+{
+public:
+    std::string description;
+    bool seen = false;
+    void notifyUndoEvent(Inkscape::Event *e) override { take(e); }
+    void notifyRedoEvent(Inkscape::Event *e) override { take(e); }
+    void notifyUndoCommitEvent(Inkscape::Event *) override {}
+    void notifyClearUndoEvent() override {}
+    void notifyClearRedoEvent() override {}
+
+private:
+    void take(Inkscape::Event *e)
+    {
+        seen = true;
+        if (e) {
+            description = e->description.raw();
+        }
+    }
+};
+
+/// params: steps (default 1). Returns the descriptions, most recent first.
+json cmd_undo_redo(json const &params, bool redo)
+{
+    auto *doc = require_document();
+    int steps = params.value("steps", 1);
+    if (steps < 1 || steps > 100) {
+        throw BridgeError("steps must be between 1 and 100");
+    }
+    json done = json::array();
+    for (int i = 0; i < steps; ++i) {
+        EventCatcher catcher;
+        doc->addUndoObserver(catcher);
+        gboolean ok = redo ? DocumentUndo::redo(doc) : DocumentUndo::undo(doc);
+        doc->removeUndoObserver(catcher);
+        if (!ok) {
+            break;
+        }
+        done.push_back(catcher.description);
+    }
+    if (done.empty()) {
+        throw BridgeError(redo ? "nothing to redo" : "nothing to undo");
+    }
+    return {{redo ? "redone" : "undone", done}};
 }
 
 json dispatch(std::string const &cmd, json const &params)
@@ -753,6 +933,12 @@ json dispatch(std::string const &cmd, json const &params)
     }
     if (cmd == "get_bbox") {
         return cmd_get_bbox(params);
+    }
+    if (cmd == "undo") {
+        return cmd_undo_redo(params, false);
+    }
+    if (cmd == "redo") {
+        return cmd_undo_redo(params, true);
     }
     if (cmd == "list_objects") {
         return cmd_list_objects(params);

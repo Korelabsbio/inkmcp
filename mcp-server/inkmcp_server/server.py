@@ -9,6 +9,7 @@ get_objects, get_bbox, add_layer, set_current_layer, undo, redo.
 F3 tools: set_page_size, save_document, export, snapshot, list_snapshots,
 restore_snapshot, get_plan, update_plan, set_step_status.
 Style tools: add_gradient, add_shadow (used through set_style gradient/effect).
+Bulk: insert_svg (any SVG fragment, one undo step).
 
 Every bridge command that modifies the document creates exactly one undo step.
 """
@@ -84,8 +85,34 @@ def _id_attr(obj_id: str | None) -> str:
     return f" id={quoteattr(obj_id)}" if obj_id else ""
 
 
-def _add(svg: str, label: str, parent: str = "layer") -> list[str]:
-    return bridge.call("add_svg", svg=svg, label=label, parent=parent)["ids"]
+_ID_ATTR = re.compile(r"""\bid\s*=\s*["']([^"']+)["']""")
+
+
+def _renamed(markup: str, r: dict) -> dict:
+    """Keep only renames of ids written in the markup (not ids Inkscape added)."""
+    written = set(_ID_ATTR.findall(markup))
+    return {k: v for k, v in (r.get("renamed") or {}).items() if k in written}
+
+
+def _add(svg: str, label: str, parent: str = "layer") -> dict:
+    """Insert markup; return {"ids": [...]} plus "renamed" when ids clashed."""
+    r = bridge.call("add_svg", svg=svg, label=label, parent=parent)
+    out = {"ids": r["ids"]}
+    if ren := _renamed(svg, r):
+        out["renamed"] = ren
+    return out
+
+
+def _add_def(svg: str, label: str) -> dict:
+    """Insert one element into the document <defs>; return its final id."""
+    r = bridge.call("add_svg", svg=f"<defs>{svg}</defs>", label=label, parent="root")
+    ids = r.get("defs_ids") or r.get("reused") or []
+    out = {"id": ids[0] if ids else None}
+    if r.get("reused"):
+        out["reused"] = True  # an equivalent definition with this id already existed
+    if ren := _renamed(svg, r):
+        out["renamed"] = ren
+    return out
 
 
 def _element(obj_id: str) -> ET.Element:
@@ -97,7 +124,7 @@ def _element(obj_id: str) -> ET.Element:
 
 
 def _object_ids() -> set[str]:
-    objs = bridge.call("list_objects", max_depth=10)["objects"]
+    objs = bridge.call("list_objects", max_depth=100, limit=0)["objects"]
     return {o["id"] for o in objs if o["id"]}
 
 
@@ -129,10 +156,31 @@ def status() -> dict:
     return bridge.call("version")
 
 
+for _p, _u in (("", "http://www.w3.org/2000/svg"),
+               ("xlink", "http://www.w3.org/1999/xlink"),
+               ("inkscape", "http://www.inkscape.org/namespaces/inkscape"),
+               ("sodipodi", "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd")):
+    ET.register_namespace(_p, _u)
+
+
 @tool()
-def get_state() -> str:
-    """Return the SVG source of the active Inkscape document."""
-    return bridge.call("get_xml")["svg"]
+def get_state(id: str | None = None, max_chars: int = 100_000) -> str:
+    """Return SVG source: the whole document, or only the element with this id.
+
+    The text is cut at max_chars (0 = no limit) with a final note saying so.
+    For large documents use get_objects(parent=..., match=...) to find ids first.
+    """
+    svg = bridge.call("get_xml")["svg"]
+    if id:
+        root = ET.fromstring(svg)
+        el = next((e for e in root.iter() if e.get("id") == id), None)
+        if el is None:
+            raise BridgeError(f"no object with id '{id}'")
+        el.tail = None
+        svg = ET.tostring(el, encoding="unicode")
+    if max_chars > 0 and len(svg) > max_chars:
+        return svg[:max_chars] + f"\n<!-- InkMCP: truncated, {len(svg)} characters in total -->"
+    return svg
 
 
 @tool()
@@ -196,7 +244,7 @@ def add_rect(x: float, y: float, width: float, height: float, corner_radius: flo
     r = f' rx="{_fmt(corner_radius * k)}" ry="{_fmt(corner_radius * k)}"' if corner_radius else ""
     svg = (f'<rect{_id_attr(id)} x="{_fmt(x * k)}" y="{_fmt(y * k)}" width="{_fmt(width * k)}" '
            f'height="{_fmt(height * k)}"{r} style="{_style(fill, stroke, stroke_width, k)}"/>')
-    return {"ids": _add(svg, "InkMCP: rectangle")}
+    return _add(svg, "InkMCP: rectangle")
 
 
 @tool()
@@ -207,7 +255,7 @@ def add_circle(cx: float, cy: float, r: float, fill: str | None = None, stroke: 
     k = _upm()
     svg = (f'<circle{_id_attr(id)} cx="{_fmt(cx * k)}" cy="{_fmt(cy * k)}" r="{_fmt(r * k)}" '
            f'style="{_style(fill, stroke, stroke_width, k)}"/>')
-    return {"ids": _add(svg, "InkMCP: circle")}
+    return _add(svg, "InkMCP: circle")
 
 
 @tool()
@@ -219,7 +267,7 @@ def add_ellipse(cx: float, cy: float, rx: float, ry: float, fill: str | None = N
     k = _upm()
     svg = (f'<ellipse{_id_attr(id)} cx="{_fmt(cx * k)}" cy="{_fmt(cy * k)}" rx="{_fmt(rx * k)}" '
            f'ry="{_fmt(ry * k)}" style="{_style(fill, stroke, stroke_width, k)}"/>')
-    return {"ids": _add(svg, "InkMCP: ellipse")}
+    return _add(svg, "InkMCP: ellipse")
 
 
 @tool()
@@ -229,7 +277,7 @@ def add_line(x1: float, y1: float, x2: float, y2: float, stroke: str = "#000000"
     k = _upm()
     svg = (f'<line{_id_attr(id)} x1="{_fmt(x1 * k)}" y1="{_fmt(y1 * k)}" x2="{_fmt(x2 * k)}" '
            f'y2="{_fmt(y2 * k)}" style="{_style(None, stroke, stroke_width, k)}"/>')
-    return {"ids": _add(svg, "InkMCP: line")}
+    return _add(svg, "InkMCP: line")
 
 
 @tool()
@@ -238,7 +286,7 @@ def add_path(d: str, fill: str | None = None, stroke: str | None = "#000000",
     """Add a path. `d` is SVG path data with all coordinates in mm (M, L, H, V, C, S, Q, T, A, Z)."""
     k = _upm()
     svg = f'<path{_id_attr(id)} d="{scale_path(d, k)}" style="{_style(fill, stroke, stroke_width, k)}"/>'
-    return {"ids": _add(svg, "InkMCP: path")}
+    return _add(svg, "InkMCP: path")
 
 
 @tool()
@@ -252,7 +300,7 @@ def add_text(x: float, y: float, text: str, font_size: float = 3.5, font_family:
     style = f"font-size:{_fmt(font_size * k)};font-family:{font_family};text-anchor:{anchor};fill:{fill}"
     svg = (f'<text{_id_attr(id)} x="{_fmt(x * k)}" y="{_fmt(y * k)}" style={quoteattr(style)} '
            f'xml:space="preserve">{escape(text)}</text>')
-    return {"ids": _add(svg, "InkMCP: text")}
+    return _add(svg, "InkMCP: text")
 
 
 @tool()
@@ -393,9 +441,19 @@ def delete_objects(ids: list[str]) -> dict:
 
 
 @tool()
-def get_objects(max_depth: int = 3) -> dict:
-    """List drawable objects: id, tag, label, layer flag, depth and geometric bbox in mm."""
-    return bridge.call("list_objects", max_depth=max_depth)
+def get_objects(parent: str | None = None, match: str = "", max_depth: int = 3, limit: int = 200) -> dict:
+    """List drawable objects: id, tag, label, layer flag, parent, depth, number of
+    children and geometric bbox in mm.
+
+    parent: id of a group or layer to explore (default: the whole document);
+    depth 0 = its direct children. match: case-insensitive substring of id or
+    label (non-matching groups are still descended). limit: max objects returned
+    (0 = no limit); 'total' and 'truncated' tell whether more exist.
+    """
+    params = {"max_depth": max_depth, "match": match, "limit": limit}
+    if parent:
+        params["parent"] = parent
+    return bridge.call("list_objects", **params)
 
 
 @tool()
@@ -408,7 +466,7 @@ def get_bbox(ids: list[str]) -> dict:
 def add_layer(name: str, make_current: bool = True) -> dict:
     """Create a top-level layer and optionally make it the current layer."""
     svg = f'<g inkscape:groupmode="layer" inkscape:label={quoteattr(name)}/>'
-    ids = _add(svg, "InkMCP: new layer", parent="root")
+    ids = _add(svg, "InkMCP: new layer", parent="root")["ids"]
     if make_current and ids and ids[0]:
         bridge.call("set_current_layer", id=ids[0])
     return {"ids": ids}
@@ -421,15 +479,42 @@ def set_current_layer(id: str) -> dict:
 
 
 @tool()
-def undo() -> dict:
-    """Undo the last step."""
-    return bridge.call("run_action", name="undo", arg=None)
+def undo(steps: int = 1) -> dict:
+    """Undo the last step(s); returns the names of the undone operations."""
+    return bridge.call("undo", steps=steps)
 
 
 @tool()
-def redo() -> dict:
-    """Redo the last undone step."""
-    return bridge.call("run_action", name="redo", arg=None)
+def redo(steps: int = 1) -> dict:
+    """Redo undone step(s); returns the names of the redone operations."""
+    return bridge.call("redo", steps=steps)
+
+
+INSERT_TIMEOUT = 120.0  # s, for large fragments (thousands of elements)
+
+
+@tool()
+def insert_svg(markup: str, parent: str = "layer", label: str = "InkMCP: insert SVG") -> dict:
+    """Insert an SVG fragment as ONE undoable step (fast path for many objects).
+
+    markup: one or more SVG elements (<g>, <path>, <text>, <defs>, gradients, ...),
+    without the outer <svg> element. Coordinates are in document user units:
+    multiply mm by doc_info()['user_per_mm'] (1 for documents made with new_document).
+    The svg, xlink, inkscape and sodipodi namespaces are predeclared.
+    parent: 'layer' (current layer; a transformed layer is compensated) or 'root'.
+    Children of <defs> go into the document <defs>. Ids that already exist are
+    renamed (id-NNN) and references inside the markup are updated: see 'renamed'.
+    Returns the number of top-level elements inserted and the first 50 ids.
+    """
+    if parent not in ("layer", "root"):
+        raise ValueError("parent must be 'layer' or 'root'")
+    head = markup.lstrip()[:200].lower()
+    if head.startswith("<?xml") or re.match(r"<svg[\s>]", head):
+        raise ValueError("pass the content of <svg>, not the whole document")
+    r = bridge.call("add_svg", _timeout=INSERT_TIMEOUT, svg=markup, label=label, parent=parent)
+    ids = r["ids"]
+    return {"count": len(ids), "ids": ids[:50], "truncated": len(ids) > 50, "layer_id": r.get("layer_id"),
+            "defs_ids": r.get("defs_ids", [])[:50], "reused": r.get("reused", []), "renamed": _renamed(markup, r)}
 
 
 # ------------------------------------------------------------- style tools
@@ -468,7 +553,7 @@ def add_gradient(id: str, colors: list[str], direction: str = "vertical") -> dic
         f'<stop offset="{_fmt(i / (n - 1))}" style={quoteattr(f"stop-color:{c};stop-opacity:1")}/>'
         for i, c in enumerate(colors))
     svg = f'<linearGradient id={quoteattr(id)} x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">{stops}</linearGradient>'
-    return {"ids": _add(svg, "InkMCP: gradient", parent="root")}
+    return _add_def(svg, "InkMCP: gradient")
 
 
 @tool()
@@ -490,7 +575,7 @@ def add_shadow(id: str, dx: float = 1.2, dy: float = 1.2, blur: float = 0.8,
            f'<feComposite in="color" in2="offset" operator="in" result="shadow"/>'
            f'<feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>'
            f'</filter>')
-    return {"ids": _add(svg, "InkMCP: shadow", parent="root")}
+    return _add_def(svg, "InkMCP: shadow")
 
 
 # ------------------------------------------------------------- F3 tools
@@ -549,7 +634,7 @@ def export(path: str, format: str, text_to_path: bool = False, area: str = "page
         raise ValueError(f"format must be one of {sorted(_EXPORT) + ['png']}")
     converted = False
     if text_to_path:
-        texts = [o["id"] for o in bridge.call("list_objects", max_depth=10)["objects"]
+        texts = [o["id"] for o in bridge.call("list_objects", max_depth=100, limit=0)["objects"]
                  if o["id"] and o["tag"] == "svg:text"]
         if texts:
             bridge.call("select", ids=texts)
@@ -559,7 +644,7 @@ def export(path: str, format: str, text_to_path: bool = False, area: str = "page
         return bridge.call("export_document", _timeout=EXPORT_TIMEOUT, path=path, extension_id=_EXPORT[format])
     finally:
         if converted:
-            bridge.call("run_action", name="undo", arg=None)
+            bridge.call("undo")
 
 
 def _snapshot_dir() -> Path:

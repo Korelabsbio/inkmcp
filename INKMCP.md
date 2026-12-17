@@ -109,9 +109,10 @@ terminates a previous orphan instance of itself at start-up.
 | Shapes | `add_rect`, `add_circle`, `add_ellipse`, `add_line`, `add_path`, `add_text` |
 | Editing | `set_style` (fill, stroke, gradient, effect), `move`, `align`, `boolean`, `object_to_path`, `delete_objects` |
 | Style | `add_gradient` (linear, vertical/horizontal/diagonal), `add_shadow` (drop shadow, 3D effect) |
+| Bulk | `insert_svg` (any SVG fragment, current layer or root, one undo step; coordinates in user units; `<defs>` content goes to the document `<defs>`; clashing ids are renamed `id-NNN` with references updated, reported in `renamed`) |
 | Layers | `add_layer`, `set_current_layer` |
-| Reading | `get_objects`, `get_bbox` |
-| History | `undo`, `redo`, `snapshot`, `list_snapshots`, `restore_snapshot` |
+| Reading | `get_objects` (filters `parent`, `match`, `limit`), `get_bbox`, `get_state` (`id`, `max_chars`) |
+| History | `undo`, `redo` (return the names of the operations),  `snapshot`, `list_snapshots`, `restore_snapshot` |
 | Plan | `get_plan`, `update_plan`, `set_step_status` |
 | Generic | `list_actions`, `run_action` |
 
@@ -124,3 +125,6 @@ Notes:
   until it is closed, so the tool call times out. Close the window to continue.
 * `restore_snapshot` opens the snapshot in a new window and never overwrites the
   current document.
+* After Inkscape is restarted, the first call finds the old connection closed:
+  read-only commands reconnect and retry once; commands that modify the document
+  are not retried (to avoid applying them twice) and report an explicit error.
