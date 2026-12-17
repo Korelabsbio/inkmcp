@@ -37,6 +37,7 @@
 
 #include <gio/gio.h>
 #include <glib/gstdio.h>
+#include <unistd.h> // close()
 #include <giomm.h>
 #include <glibmm.h>
 
@@ -75,7 +76,7 @@ namespace MCPBridge {
 
 namespace {
 
-constexpr char const *BRIDGE_VERSION = "0.4.0";
+constexpr char const *BRIDGE_VERSION = "0.4.1";
 
 struct State
 {
@@ -240,10 +241,43 @@ json cmd_list_actions()
     return {{"actions", out}};
 }
 
+/// Serialize the document as Inkscape saves it (SVG as the default namespace).
+/// sp_repr_save_buf() uses the Inkscape namespace as default (svg:svg, ...),
+/// and the writer that takes a namespace is file-only: go through a temp file.
 json cmd_get_xml()
 {
     auto *doc = require_document();
-    return {{"svg", sp_repr_save_buf(doc->getReprDoc()).raw()}};
+    gchar *tmp = nullptr;
+    GError *err = nullptr;
+    int fd = g_file_open_tmp("inkmcp-XXXXXX.svg", &tmp, &err);
+    if (fd < 0) {
+        std::string msg = err ? err->message : "unknown error";
+        g_clear_error(&err);
+        throw BridgeError("cannot create a temporary file: " + msg);
+    }
+    close(fd);
+    std::string path(tmp);
+    g_free(tmp);
+    bool ok = sp_repr_save_file(doc->getReprDoc(), path.c_str(), SP_SVG_NS_URI);
+    gchar *data = nullptr;
+    gsize len = 0;
+    if (ok) {
+        ok = g_file_get_contents(path.c_str(), &data, &len, nullptr);
+    }
+    g_remove(path.c_str());
+    if (!ok) {
+        g_free(data);
+        throw BridgeError("cannot serialize the document");
+    }
+    std::string svg;
+    svg.reserve(len);
+    for (gsize i = 0; i < len; ++i) {
+        if (!(data[i] == '\r' && i + 1 < len && data[i + 1] == '\n')) {
+            svg.push_back(data[i]); // text-mode fopen on Windows writes CRLF
+        }
+    }
+    g_free(data);
+    return {{"svg", svg}};
 }
 
 json cmd_render_png(json const &params)
