@@ -54,6 +54,7 @@
 #include "inkscape-application.h"
 #include "inkscape-version.h"
 #include "inkscape-window.h"
+#include "io/sys.h"
 #include "layer-manager.h"
 #include "object/sp-defs.h"
 #include "object/sp-item-group.h"
@@ -76,7 +77,7 @@ namespace MCPBridge {
 
 namespace {
 
-constexpr char const *BRIDGE_VERSION = "0.4.1";
+constexpr char const *BRIDGE_VERSION = "0.4.2";
 
 struct State
 {
@@ -710,7 +711,7 @@ json cmd_set_page_size(json const &params)
     return {{"width_mm", doc->getWidth().value("mm")}, {"height_mm", doc->getHeight().value("mm")}};
 }
 
-/// Save `doc` with output extension `ext_id` through Extension::save(),
+/// Save `doc` with output extension `ext_id` (see the note on Extension::save() below),
 /// translating its exceptions (they do not derive from std::exception).
 void save_with(SPDocument *doc, char const *ext_id, std::string const &path, bool official,
                Inkscape::Extension::FileSaveMethod method)
@@ -723,8 +724,36 @@ void save_with(SPDocument *doc, char const *ext_id, std::string const &path, boo
     if (path.empty()) {
         throw BridgeError("missing path");
     }
+    // Same steps as Inkscape::Extension::save() (extension/system.cpp) except
+    // Extension::prefs(): in the GUI that opens the extension's options dialog
+    // and waits for it, which would block the bridge. The extension uses the
+    // options last stored in the preferences, as the command-line export does.
+    (void)method;
+    auto *omod = static_cast<Out *>(ext);
     try {
-        Inkscape::Extension::save(ext, doc, path.c_str(), false, official, method);
+        omod->set_state(Inkscape::Extension::Extension::STATE_LOADED);
+        if (!omod->loaded()) {
+            throw Out::save_failed();
+        }
+        if (Inkscape::IO::file_test(path.c_str(), G_FILE_TEST_EXISTS) &&
+            !Inkscape::IO::file_is_writable(path.c_str())) {
+            throw Out::file_read_only();
+        }
+        bool was_modified = doc->isModifiedSinceSave();
+        std::string old_filename = doc->getDocumentFilename() ? doc->getDocumentFilename() : "";
+        if (official) {
+            doc->changeFilenameAndHrefs(path.c_str());
+        }
+        try {
+            omod->save(doc, path.c_str());
+        } catch (...) {
+            if (official && !old_filename.empty()) {
+                doc->changeFilenameAndHrefs(old_filename.c_str());
+            }
+            doc->setModifiedSinceSave(was_modified);
+            throw;
+        }
+        doc->setModifiedSinceSave(official ? false : was_modified);
     } catch (Out::no_extension_found &) {
         throw BridgeError("no extension found to save " + path);
     } catch (Out::file_read_only &) {
