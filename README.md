@@ -42,6 +42,12 @@ register the server in Claude Desktop: see [INKMCP.md](INKMCP.md).
 The full development history, with the problems met and how they were solved,
 is in [docs/InkMCP-development-log.pdf](docs/InkMCP-development-log.pdf).
 
+InkMCP is one of three MCP integrations by the same author: with
+[FreeCAD-MCP-Assistant](https://github.com/Korelabsbio/FreeCAD-MCP-Assistant) and the
+[Components Manager](https://github.com/Korelabsbio/components-manager) database, Claude can
+move a logo from Inkscape to a FreeCAD part (DXF) and manage the parts used in KiCad
+([diagram](docs/mcp-ecosystem.png)).
+
 **Security note:** the bridge has no authentication. While it is enabled, any
 local process can control Inkscape. Enable it only when you use it.
 
