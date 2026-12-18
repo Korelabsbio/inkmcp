@@ -1,0 +1,1137 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="297mm"
+   height="180mm"
+   viewBox="0 0 297 180"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.4 (118c2b0291, 2026-12-17)"
+   sodipodi:docname="inkmcp-overview.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm" />
+  <defs
+     id="defs1">
+    <linearGradient
+       id="ov-bg"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#0c1322"
+         id="stop1" />
+      <stop
+         offset="1"
+         stop-color="#1a2547"
+         id="stop2" />
+    </linearGradient>
+    <linearGradient
+       id="ov-card"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#233157"
+         id="stop3" />
+      <stop
+         offset="1"
+         stop-color="#18223f"
+         id="stop4" />
+    </linearGradient>
+    <linearGradient
+       id="ov-g1"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#2dd4bf"
+         id="stop5" />
+      <stop
+         offset="1"
+         stop-color="#0284c7"
+         id="stop6" />
+    </linearGradient>
+    <linearGradient
+       id="ov-g2"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#c4b5fd"
+         id="stop7" />
+      <stop
+         offset="1"
+         stop-color="#6d28d9"
+         id="stop8" />
+    </linearGradient>
+    <linearGradient
+       id="ov-g3"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#6ee7b7"
+         id="stop9" />
+      <stop
+         offset="1"
+         stop-color="#047857"
+         id="stop10" />
+    </linearGradient>
+    <linearGradient
+       id="ov-g4"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#fcd34d"
+         id="stop11" />
+      <stop
+         offset="1"
+         stop-color="#ea580c"
+         id="stop12" />
+    </linearGradient>
+    <linearGradient
+       id="ov-gloss"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#ffffff"
+         stop-opacity="0.45"
+         id="stop13" />
+      <stop
+         offset="1"
+         stop-color="#ffffff"
+         stop-opacity="0"
+         id="stop14" />
+    </linearGradient>
+    <linearGradient
+       id="ov-sky"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0"
+         stop-color="#b9e48c"
+         id="stop15" />
+      <stop
+         offset="1"
+         stop-color="#8fd0f2"
+         id="stop16" />
+    </linearGradient>
+    <pattern
+       id="ov-dots"
+       width="6"
+       height="6"
+       patternUnits="userSpaceOnUse">
+      <circle
+         cx="3"
+         cy="3"
+         r="0.28"
+         fill="#ffffff"
+         fill-opacity="0.07"
+         id="circle16" />
+    </pattern>
+    <filter
+       id="ov-shadow"
+       x="-0.078725491"
+       y="-0.091250001"
+       width="1.157451"
+       height="1.2097727"
+       style="color-interpolation-filters:sRGB">
+      <feGaussianBlur
+         in="SourceAlpha"
+         stdDeviation="1.6"
+         result="b"
+         id="feGaussianBlur16" />
+      <feOffset
+         in="b"
+         dx="0"
+         dy="1.2"
+         result="o"
+         id="feOffset16" />
+      <feFlood
+         flood-color="#000000"
+         flood-opacity="0.45"
+         result="c"
+         id="feFlood16" />
+      <feComposite
+         in="c"
+         in2="o"
+         operator="in"
+         result="s"
+         id="feComposite16" />
+      <feMerge
+         id="feMerge17">
+        <feMergeNode
+           in="s"
+           id="feMergeNode16" />
+        <feMergeNode
+           in="SourceGraphic"
+           id="feMergeNode17" />
+      </feMerge>
+    </filter>
+    <filter
+       id="ov-glow"
+       x="-0.2112"
+       y="-0.2112"
+       width="1.4224"
+       height="1.4224"
+       style="color-interpolation-filters:sRGB">
+      <feGaussianBlur
+         in="SourceGraphic"
+         stdDeviation="2.2"
+         id="feGaussianBlur17" />
+    </filter>
+    <marker
+       id="ov-arrow"
+       viewBox="0 0 6 6"
+       refX="5"
+       refY="3"
+       markerWidth="5"
+       markerHeight="5"
+       orient="auto">
+      <path
+         d="M0,0 L6,3 L0,6 L1.5,3 Z"
+         fill="#7dd3fc"
+         id="path17" />
+    </marker>
+    <marker
+       id="ov-arrow2"
+       viewBox="0 0 6 6"
+       refX="5"
+       refY="3"
+       markerWidth="5"
+       markerHeight="5"
+       orient="auto">
+      <path
+         d="M0,0 L6,3 L0,6 L1.5,3 Z"
+         fill="#94a3b8"
+         id="path18" />
+    </marker>
+  </defs>
+  <g
+     inkscape:label="Livello 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <g
+       id="ov-background">
+      <rect
+         x="0"
+         y="0"
+         width="297"
+         height="180"
+         fill="url(#ov-bg)"
+         id="rect18" />
+      <rect
+         x="0"
+         y="0"
+         width="297"
+         height="180"
+         fill="url(#ov-dots)"
+         id="rect19" />
+    </g>
+    <g
+       id="ov-title">
+      <text
+         x="14"
+         y="22"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;font-weight:bold;fill:#ffffff;text-anchor:start;letter-spacing:0.3px"
+         id="text19">InkMCP</text>
+      <text
+         x="14"
+         y="30.5"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:4px;font-weight:normal;fill:#9fb3d9;text-anchor:start"
+         id="text20">Claude draws live in Inkscape through the Model Context Protocol</text>
+      <rect
+         x="223"
+         y="14.5"
+         width="58"
+         height="8"
+         rx="4"
+         fill="#ffffff"
+         fill-opacity="0.06"
+         stroke="#7dd3fc"
+         stroke-opacity="0.5"
+         stroke-width="0.3"
+         id="rect20" />
+      <text
+         x="252"
+         y="19.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.9px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text21">live · local · millimetres</text>
+    </g>
+    <g
+       id="ov-card-you">
+      <rect
+         x="14"
+         y="46"
+         width="51"
+         height="64"
+         rx="5"
+         fill="url(#ov-card)"
+         stroke="#34446e"
+         stroke-width="0.35"
+         style="filter:url(#ov-shadow)"
+         id="rect1" />
+      <circle
+         cx="39.5"
+         cy="67"
+         r="12.5"
+         fill="url(#ov-g1)"
+         opacity="0.45"
+         style="filter:url(#ov-glow)"
+         id="circle1" />
+      <circle
+         cx="39.5"
+         cy="67"
+         r="11.5"
+         fill="url(#ov-g1)"
+         id="circle2" />
+      <ellipse
+         cx="39.5"
+         cy="62"
+         rx="8"
+         ry="5.2"
+         fill="url(#ov-gloss)"
+         id="ellipse2" />
+      <circle
+         cx="39.5"
+         cy="63.6"
+         r="3.3"
+         fill="#ffffff"
+         id="circle3" />
+      <path
+         d="M33.3,74 C33.3,68.6 36.3,67.6 39.5,67.6 C42.7,67.6 45.7,68.6 45.7,74 Z"
+         fill="#ffffff"
+         id="path3" />
+      <text
+         x="39.5"
+         y="89"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:4.3px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text3">You</text>
+      <text
+         x="39.5"
+         y="96"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text4">describes the drawing</text>
+      <text
+         x="39.5"
+         y="101"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text5">in plain language</text>
+    </g>
+    <g
+       id="ov-card-claude">
+      <rect
+         x="86"
+         y="46"
+         width="51"
+         height="64"
+         rx="5"
+         fill="url(#ov-card)"
+         stroke="#34446e"
+         stroke-width="0.35"
+         style="filter:url(#ov-shadow)"
+         id="rect5" />
+      <circle
+         cx="111.5"
+         cy="67"
+         r="12.5"
+         fill="url(#ov-g2)"
+         opacity="0.45"
+         style="filter:url(#ov-glow)"
+         id="circle5" />
+      <circle
+         cx="111.5"
+         cy="67"
+         r="11.5"
+         fill="url(#ov-g2)"
+         id="circle6" />
+      <ellipse
+         cx="111.5"
+         cy="62"
+         rx="8"
+         ry="5.2"
+         fill="url(#ov-gloss)"
+         id="ellipse6" />
+      <rect
+         x="104.5"
+         y="61.8"
+         width="13"
+         height="9.4"
+         rx="2.8"
+         fill="#ffffff"
+         id="rect6" />
+      <path
+         d="M107.9,70.9 L106.3,74.6 L111.1,70.9 Z"
+         fill="#ffffff"
+         id="path6" />
+      <circle
+         cx="107.9"
+         cy="66.5"
+         r="1"
+         fill="#6d28d9"
+         id="circle7" />
+      <circle
+         cx="111.0"
+         cy="66.5"
+         r="1"
+         fill="#6d28d9"
+         id="circle8" />
+      <circle
+         cx="114.1"
+         cy="66.5"
+         r="1"
+         fill="#6d28d9"
+         id="circle9" />
+      <path
+         d="M117.9,58.0 Q117.9,60.6 120.5,60.6 Q117.9,60.6 117.9,63.2 Q117.9,60.6 115.3,60.6 Q117.9,60.6 117.9,58.0 Z"
+         fill="#ffffff"
+         id="path9" />
+      <text
+         x="111.5"
+         y="89"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:4.3px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text9">Claude Desktop</text>
+      <text
+         x="111.5"
+         y="96"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text10">plans the steps,</text>
+      <text
+         x="111.5"
+         y="101"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text11">calls the tools</text>
+    </g>
+    <g
+       id="ov-card-server">
+      <rect
+         x="158"
+         y="46"
+         width="51"
+         height="64"
+         rx="5"
+         fill="url(#ov-card)"
+         stroke="#34446e"
+         stroke-width="0.35"
+         style="filter:url(#ov-shadow)"
+         id="rect11" />
+      <circle
+         cx="183.5"
+         cy="67"
+         r="12.5"
+         fill="url(#ov-g3)"
+         opacity="0.45"
+         style="filter:url(#ov-glow)"
+         id="circle11" />
+      <circle
+         cx="183.5"
+         cy="67"
+         r="11.5"
+         fill="url(#ov-g3)"
+         id="circle12" />
+      <ellipse
+         cx="183.5"
+         cy="62"
+         rx="8"
+         ry="5.2"
+         fill="url(#ov-gloss)"
+         id="ellipse12" />
+      <rect
+         x="176.7"
+         y="60.2"
+         width="13.6"
+         height="3.8"
+         rx="1.1"
+         fill="#ffffff"
+         id="rect12" />
+      <circle
+         cx="178.9"
+         cy="62.1"
+         r="0.6"
+         fill="#047857"
+         id="circle13" />
+      <rect
+         x="182.5"
+         y="61.7"
+         width="6"
+         height="0.8"
+         rx="0.4"
+         fill="#047857"
+         fill-opacity="0.55"
+         id="rect13" />
+      <rect
+         x="176.7"
+         y="65"
+         width="13.6"
+         height="3.8"
+         rx="1.1"
+         fill="#ffffff"
+         id="rect14" />
+      <circle
+         cx="178.9"
+         cy="66.9"
+         r="0.6"
+         fill="#047857"
+         id="circle14" />
+      <rect
+         x="182.5"
+         y="66.5"
+         width="6"
+         height="0.8"
+         rx="0.4"
+         fill="#047857"
+         fill-opacity="0.55"
+         id="rect15" />
+      <rect
+         x="176.7"
+         y="69.8"
+         width="13.6"
+         height="3.8"
+         rx="1.1"
+         fill="#ffffff"
+         id="rect16" />
+      <circle
+         cx="178.9"
+         cy="71.7"
+         r="0.6"
+         fill="#047857"
+         id="circle16-4" />
+      <rect
+         x="182.5"
+         y="71.3"
+         width="6"
+         height="0.8"
+         rx="0.4"
+         fill="#047857"
+         fill-opacity="0.55"
+         id="rect17" />
+      <text
+         x="183.5"
+         y="89"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:4.3px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text17">inkmcp-server</text>
+      <text
+         x="183.5"
+         y="96"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text18">37 typed tools in mm</text>
+      <text
+         x="183.5"
+         y="101"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text19-0">Python · MCP</text>
+    </g>
+    <g
+       id="ov-card-ink">
+      <rect
+         x="230"
+         y="46"
+         width="51"
+         height="64"
+         rx="5"
+         fill="url(#ov-card)"
+         stroke="#34446e"
+         stroke-width="0.35"
+         style="filter:url(#ov-shadow)"
+         id="rect19-9" />
+      <circle
+         cx="255.5"
+         cy="67"
+         r="12.5"
+         fill="url(#ov-g4)"
+         opacity="0.45"
+         style="filter:url(#ov-glow)"
+         id="circle19" />
+      <circle
+         cx="255.5"
+         cy="67"
+         r="11.5"
+         fill="url(#ov-g4)"
+         id="circle20" />
+      <ellipse
+         cx="255.5"
+         cy="62"
+         rx="8"
+         ry="5.2"
+         fill="url(#ov-gloss)"
+         id="ellipse20" />
+      <path
+         d="M248.5,72 L251.5,60.5 M262.0,63.5 L257.0,75"
+         fill="none"
+         stroke="#ffffff"
+         stroke-opacity="0.75"
+         stroke-width="0.4"
+         id="path20" />
+      <path
+         d="M248.5,72 C251.5,60.5 257.0,75 262.0,63.5"
+         fill="none"
+         stroke="#ffffff"
+         stroke-width="1.3"
+         stroke-linecap="round"
+         id="path21" />
+      <circle
+         cx="251.5"
+         cy="60.5"
+         r="0.9"
+         fill="#ffffff"
+         id="circle21" />
+      <circle
+         cx="257.0"
+         cy="75"
+         r="0.9"
+         fill="#ffffff"
+         id="circle22" />
+      <rect
+         x="247.4"
+         y="70.9"
+         width="2.2"
+         height="2.2"
+         fill="#ea580c"
+         stroke="#ffffff"
+         stroke-width="0.45"
+         id="rect22" />
+      <rect
+         x="260.9"
+         y="62.4"
+         width="2.2"
+         height="2.2"
+         fill="#ea580c"
+         stroke="#ffffff"
+         stroke-width="0.45"
+         id="rect23" />
+      <text
+         x="255.5"
+         y="89"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:4.3px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text23">Inkscape + bridge</text>
+      <text
+         x="255.5"
+         y="96"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text24">src/mcp-bridge (C++)</text>
+      <text
+         x="255.5"
+         y="101"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.8px;font-weight:normal;fill:#a9b8d6;text-anchor:middle"
+         id="text25">1 command = 1 undo step</text>
+    </g>
+    <g
+       id="ov-arrows">
+      <path
+         d="M66.5,74 L84.5,74"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.6"
+         marker-end="url(#ov-arrow)"
+         id="path1" />
+      <path
+         d="M84.5,86 L66.5,86"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.5"
+         stroke-dasharray="1.2,0.9"
+         marker-end="url(#ov-arrow2)"
+         id="path2" />
+      <text
+         x="75.5"
+         y="71.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text2">prompt</text>
+      <text
+         x="75.5"
+         y="91.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#94a3b8;text-anchor:middle"
+         id="text3-4">answer</text>
+      <path
+         d="M138.5,74 L156.5,74"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.6"
+         marker-end="url(#ov-arrow)"
+         id="path3-8" />
+      <path
+         d="M156.5,86 L138.5,86"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.5"
+         stroke-dasharray="1.2,0.9"
+         marker-end="url(#ov-arrow2)"
+         id="path4" />
+      <text
+         x="147.5"
+         y="71.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text4-8">stdio</text>
+      <text
+         x="147.5"
+         y="67.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text5-2">MCP</text>
+      <text
+         x="147.5"
+         y="91.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#94a3b8;text-anchor:middle"
+         id="text6">results</text>
+      <path
+         d="M210.5,74 L228.5,74"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.6"
+         marker-end="url(#ov-arrow)"
+         id="path6-4" />
+      <path
+         d="M228.5,86 L210.5,86"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.5"
+         stroke-dasharray="1.2,0.9"
+         marker-end="url(#ov-arrow2)"
+         id="path7" />
+      <text
+         x="219.5"
+         y="71.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text7">TCP :8765</text>
+      <text
+         x="219.5"
+         y="67.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#bae6fd;text-anchor:middle"
+         id="text8">JSON lines</text>
+      <text
+         x="219.5"
+         y="91.2"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#94a3b8;text-anchor:middle"
+         id="text9-5">bbox</text>
+      <text
+         x="219.5"
+         y="94.5"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#94a3b8;text-anchor:middle"
+         id="text10-5">PNG</text>
+    </g>
+    <g
+       id="ov-loop">
+      <rect
+         x="14"
+         y="118"
+         width="137"
+         height="44"
+         rx="4"
+         fill="#ffffff"
+         fill-opacity="0.035"
+         stroke="#34446e"
+         stroke-width="0.35"
+         id="rect1-1" />
+      <text
+         x="19"
+         y="126.5"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3.8px;font-weight:bold;fill:#ffffff;text-anchor:start"
+         id="text1">Every step is checked</text>
+      <rect
+         x="19"
+         y="133"
+         width="27"
+         height="11"
+         rx="5.5"
+         fill="url(#ov-g1)"
+         id="rect2" />
+      <text
+         x="32.5"
+         y="137.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3.2px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text2-7">1  Plan</text>
+      <text
+         x="32.5"
+         y="141.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.0px;font-weight:normal;fill:#ffffff;text-anchor:middle;fill-opacity:0.9"
+         id="text3-1">update_plan</text>
+      <rect
+         x="52"
+         y="133"
+         width="27"
+         height="11"
+         rx="5.5"
+         fill="url(#ov-g2)"
+         id="rect3" />
+      <text
+         x="65.5"
+         y="137.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3.2px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text4-1">2  Draw</text>
+      <text
+         x="65.5"
+         y="141.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.0px;font-weight:normal;fill:#ffffff;text-anchor:middle;fill-opacity:0.9"
+         id="text5-5">add_* · insert_svg</text>
+      <rect
+         x="85"
+         y="133"
+         width="27"
+         height="11"
+         rx="5.5"
+         fill="url(#ov-g3)"
+         id="rect5-2" />
+      <text
+         x="98.5"
+         y="137.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3.2px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text6-7">3  Check</text>
+      <text
+         x="98.5"
+         y="141.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.0px;font-weight:normal;fill:#ffffff;text-anchor:middle;fill-opacity:0.9"
+         id="text7-6">screenshot · get_bbox</text>
+      <rect
+         x="118"
+         y="133"
+         width="27"
+         height="11"
+         rx="5.5"
+         fill="url(#ov-g4)"
+         id="rect7" />
+      <text
+         x="131.5"
+         y="137.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3.2px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text8-1">4  Fix</text>
+      <text
+         x="131.5"
+         y="141.9"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.0px;font-weight:normal;fill:#ffffff;text-anchor:middle;fill-opacity:0.9"
+         id="text9-4">set_style · undo</text>
+      <path
+         d="M46.8,138.5 L51.2,138.5"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.5"
+         marker-end="url(#ov-arrow)"
+         id="path9-2" />
+      <path
+         d="M79.8,138.5 L84.2,138.5"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.5"
+         marker-end="url(#ov-arrow)"
+         id="path10" />
+      <path
+         d="M112.8,138.5 L117.2,138.5"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.5"
+         marker-end="url(#ov-arrow)"
+         id="path11" />
+      <path
+         d="M131.5,144.8 C131.5,153 65.5,153 65.5,145.6"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.45"
+         stroke-dasharray="1.2,0.9"
+         marker-end="url(#ov-arrow2)"
+         id="path12" />
+      <text
+         x="98.5"
+         y="158.4"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.6px;font-weight:normal;fill:#94a3b8;text-anchor:middle;font-style:italic"
+         id="text12">repeat until it is right</text>
+    </g>
+    <g
+       id="ov-code">
+      <rect
+         x="158"
+         y="118"
+         width="123"
+         height="44"
+         rx="4"
+         fill="#0a0f1d"
+         stroke="#34446e"
+         stroke-width="0.35"
+         style="filter:url(#ov-shadow)"
+         id="rect12-3" />
+      <circle
+         cx="163.5"
+         cy="123"
+         r="1"
+         fill="#f87171"
+         id="circle12-2" />
+      <circle
+         cx="167"
+         cy="123"
+         r="1"
+         fill="#fbbf24"
+         id="circle13-2" />
+      <circle
+         cx="170.5"
+         cy="123"
+         r="1"
+         fill="#34d399"
+         id="circle14-1" />
+      <text
+         x="175"
+         y="124"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.6px;font-weight:normal;fill:#94a3b8;text-anchor:start"
+         id="text14">tool calls made by Claude</text>
+      <text
+         xml:space="preserve"
+         x="163"
+         y="132.0"
+         style="font-family:Consolas,'Courier New',monospace;font-size:2.6px;fill:#e2e8f0"
+         id="text23-6"><tspan
+           style="fill:#7dd3fc"
+           id="tspan14">add_rect</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan15">(x=</tspan><tspan
+           style="fill:#fbbf24"
+           id="tspan16">10</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan17">, y=</tspan><tspan
+           style="fill:#fbbf24"
+           id="tspan18">10</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan19">, width=</tspan><tspan
+           style="fill:#fbbf24"
+           id="tspan20">100</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan21">, height=</tspan><tspan
+           style="fill:#fbbf24"
+           id="tspan22">60</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan23">)</tspan></text>
+      <text
+         xml:space="preserve"
+         x="163"
+         y="137.6"
+         style="font-family:Consolas,'Courier New',monospace;font-size:2.6px;fill:#e2e8f0"
+         id="text31"><tspan
+           style="fill:#7dd3fc"
+           id="tspan24">add_gradient</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan25">(</tspan><tspan
+           style="fill:#86efac"
+           id="tspan26">&quot;sky&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan27">, [</tspan><tspan
+           style="fill:#86efac"
+           id="tspan28">&quot;#b9e48c&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan29">, </tspan><tspan
+           style="fill:#86efac"
+           id="tspan30">&quot;#8fd0f2&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan31">])</tspan></text>
+      <text
+         xml:space="preserve"
+         x="163"
+         y="143.2"
+         style="font-family:Consolas,'Courier New',monospace;font-size:2.6px;fill:#e2e8f0"
+         id="text37"><tspan
+           style="fill:#7dd3fc"
+           id="tspan32">set_style</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan33">(</tspan><tspan
+           style="fill:#86efac"
+           id="tspan34">&quot;panel&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan35">, gradient=</tspan><tspan
+           style="fill:#86efac"
+           id="tspan36">&quot;sky&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan37">)</tspan></text>
+      <text
+         xml:space="preserve"
+         x="163"
+         y="148.8"
+         style="font-family:Consolas,'Courier New',monospace;font-size:2.6px;fill:#e2e8f0"
+         id="text40"><tspan
+           style="fill:#7dd3fc"
+           id="tspan38">screenshot</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan39">()</tspan><tspan
+           style="fill:#64748b"
+           id="tspan40">   # 100.00 × 60.00 mm ✓</tspan></text>
+      <text
+         xml:space="preserve"
+         x="163"
+         y="154.4"
+         style="font-family:Consolas,'Courier New',monospace;font-size:2.6px;fill:#e2e8f0"
+         id="text47"><tspan
+           style="fill:#7dd3fc"
+           id="tspan41">export</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan42">(</tspan><tspan
+           style="fill:#86efac"
+           id="tspan43">&quot;panel.dxf&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan44">, </tspan><tspan
+           style="fill:#86efac"
+           id="tspan45">&quot;dxf_r14&quot;</tspan><tspan
+           style="fill:#e2e8f0"
+           id="tspan46">)</tspan><tspan
+           style="fill:#64748b"
+           id="tspan47">  # → FreeCAD</tspan></text>
+      <rect
+         x="245"
+         y="127"
+         width="30"
+         height="18"
+         rx="1"
+         fill="url(#ov-sky)"
+         stroke="#3a6b8a"
+         stroke-width="0.4"
+         id="rect47" />
+      <path
+         d="M245,149 L275,149 M245,147.8 L245,150.2 M275,147.8 L275,150.2"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.3"
+         id="path47" />
+      <text
+         x="260"
+         y="152.6"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.2px;font-weight:normal;fill:#94a3b8;text-anchor:middle"
+         id="text48">100 mm</text>
+      <path
+         d="M278,127 L278,145 M276.8,127 L279.2,127 M276.8,145 L279.2,145"
+         fill="none"
+         stroke="#94a3b8"
+         stroke-width="0.3"
+         id="path48" />
+      <text
+         x="281.6"
+         y="136"
+         transform="rotate(90 281.6 136)"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.2px;fill:#94a3b8;text-anchor:middle"
+         id="text49">60 mm</text>
+    </g>
+    <g
+       id="ov-outputs">
+      <text
+         x="14"
+         y="172.6"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:3px;font-weight:bold;fill:#cbd5e1;text-anchor:start"
+         id="text50">Exports</text>
+      <rect
+         x="29"
+         y="167.6"
+         width="12"
+         height="7"
+         rx="3.5"
+         fill="#ffffff"
+         fill-opacity="0.06"
+         stroke="#7dd3fc"
+         stroke-opacity="0.45"
+         stroke-width="0.3"
+         id="rect50" />
+      <text
+         x="35.0"
+         y="172.3"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.7px;font-weight:normal;fill:#e2e8f0;text-anchor:middle"
+         id="text51">SVG</text>
+      <rect
+         x="44"
+         y="167.6"
+         width="12"
+         height="7"
+         rx="3.5"
+         fill="#ffffff"
+         fill-opacity="0.06"
+         stroke="#7dd3fc"
+         stroke-opacity="0.45"
+         stroke-width="0.3"
+         id="rect51" />
+      <text
+         x="50.0"
+         y="172.3"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.7px;font-weight:normal;fill:#e2e8f0;text-anchor:middle"
+         id="text52">PDF</text>
+      <rect
+         x="59"
+         y="167.6"
+         width="12"
+         height="7"
+         rx="3.5"
+         fill="#ffffff"
+         fill-opacity="0.06"
+         stroke="#7dd3fc"
+         stroke-opacity="0.45"
+         stroke-width="0.3"
+         id="rect52" />
+      <text
+         x="65.0"
+         y="172.3"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.7px;font-weight:normal;fill:#e2e8f0;text-anchor:middle"
+         id="text53">PNG</text>
+      <rect
+         x="74"
+         y="167.6"
+         width="25"
+         height="7"
+         rx="3.5"
+         fill="#ffffff"
+         fill-opacity="0.06"
+         stroke="#7dd3fc"
+         stroke-opacity="0.45"
+         stroke-width="0.3"
+         id="rect53" />
+      <text
+         x="86.5"
+         y="172.3"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.7px;font-weight:normal;fill:#e2e8f0;text-anchor:middle"
+         id="text54">DXF R12 / R14</text>
+      <path
+         d="M102,171.1 L108,171.1"
+         fill="none"
+         stroke="#7dd3fc"
+         stroke-width="0.5"
+         marker-end="url(#ov-arrow)"
+         id="path54" />
+      <rect
+         x="110"
+         y="167.6"
+         width="18"
+         height="7"
+         rx="3.5"
+         fill="url(#ov-g4)"
+         id="rect54" />
+      <text
+         x="119"
+         y="172.3"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.7px;font-weight:bold;fill:#ffffff;text-anchor:middle"
+         id="text55">FreeCAD</text>
+      <text
+         x="281"
+         y="172.4"
+         style="font-family:'Segoe UI',Arial,sans-serif;font-size:2.5px;font-weight:normal;fill:#64748b;text-anchor:end"
+         id="text56">github.com/Korelabsbio/inkmcp  ·  inkmcp-server  ·  GPL-3.0</text>
+    </g>
+  </g>
+</svg>

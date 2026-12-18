@@ -1,5 +1,9 @@
 # InkMCP — Inkscape with a live MCP bridge for Claude
 
+![InkMCP: from your prompt to a drawing in Inkscape](docs/inkmcp-overview.png)
+
+*Drawn in Inkscape by Claude through InkMCP itself ([SVG source](docs/inkmcp-overview.svg)).*
+
 This is a fork of **Inkscape 1.4.4** (tag `INKSCAPE_1_4_4`, upstream
 https://gitlab.com/inkscape/inkscape). It lets **Claude** work directly on the
 document open in Inkscape through the **Model Context Protocol (MCP)**. It is not
@@ -35,6 +39,8 @@ To see them: `git diff INKSCAPE_1_4_4 inkmcp --stat`.
 
 **Getting started:** build on Windows with MSYS2, launch with the bridge and
 register the server in Claude Desktop: see [INKMCP.md](INKMCP.md).
+The full development history, with the problems met and how they were solved,
+is in [docs/InkMCP-development-log.pdf](docs/InkMCP-development-log.pdf).
 
 **Security note:** the bridge has no authentication. While it is enabled, any
 local process can control Inkscape. Enable it only when you use it.

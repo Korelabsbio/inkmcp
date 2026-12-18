@@ -85,23 +85,29 @@ The bridge version is reported by the MCP tool `status`; the server requires
 
 The MCP server lives in its own repository:
 [Korelabsbio/inkmcp-server](https://github.com/Korelabsbio/inkmcp-server).
-It requires [uv](https://docs.astral.sh/uv/) and Claude Desktop:
+Install it with [uv](https://docs.astral.sh/uv/), which creates the environment:
 
 ```
 git clone https://github.com/Korelabsbio/inkmcp-server.git C:\dev\inkmcp-server
+cd C:\dev\inkmcp-server
+uv sync
 ```
 
-Register it in Claude Desktop (`claude_desktop_config.json`; on recent Windows
-versions the file is under `%LOCALAPPDATA%\Claude-Data\claude_<id>\`, not
-`%APPDATA%\Claude\`):
+Register it in Claude Desktop (`claude_desktop_config.json`; with the Microsoft
+Store version the file is under `%LOCALAPPDATA%\Claude-Data\claude_<id>\`, not
+`%APPDATA%\Claude\`), pointing at the environment's Python (with Claude Desktop
+19.39161, launching through `uv run` fails):
 
 ```json
 "inkmcp": {
-  "command": "C:\\Users\\<you>\\.local\\bin\\uv.exe",
-  "args": ["--directory", "C:\\dev\\inkmcp-server", "run", "inkmcp-server"],
+  "command": "C:\\dev\\inkmcp-server\\.venv\\Scripts\\python.exe",
+  "args": ["-m", "inkmcp_server.server"],
   "env": { "INKMCP_PORT": "8765" }
 }
 ```
+
+After changing the configuration, close Claude Desktop completely (see the
+server's README if the change seems to have no effect).
 
 The list of tools and the usage notes are in the server's README.
 
