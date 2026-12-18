@@ -16,6 +16,18 @@ class _ConnectionLost(BridgeError):
     """The TCP connection broke (reset/EOF), e.g. because Inkscape was restarted."""
 
 
+# Oldest bridge this server works with (commands undo/redo, list_objects filters,
+# add_svg with defs and id-clash handling, get_xml with SVG default namespace).
+MIN_BRIDGE = (0, 4, 1)
+
+
+def _parse_version(v: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except (AttributeError, ValueError):
+        return (0,)
+
+
 # Commands that do not modify the document: safe to repeat after a reconnection.
 READ_ONLY = frozenset({
     "ping", "version", "doc_info", "list_actions", "list_objects",
@@ -78,7 +90,24 @@ class BridgeClient:
                 ) from e
 
     def _call(self, cmd: str, params: dict, timeout: float | None = None):
+        new = self._sock is None
         self._connect()
+        if new:
+            self._check_version()
+        return self._exchange(cmd, params, timeout)
+
+    def _check_version(self) -> None:
+        """Refuse an Inkscape build whose bridge is older than MIN_BRIDGE."""
+        v = (self._exchange("version", {}, None) or {}).get("bridge", "")
+        if _parse_version(v) < MIN_BRIDGE:
+            self.close()
+            need = ".".join(map(str, MIN_BRIDGE))
+            raise BridgeError(
+                f"the Inkscape bridge is version {v or 'unknown'}, this server needs {need} or later: "
+                "rebuild Inkscape from https://github.com/Korelabsbio/inkmcp (branch inkmcp)."
+            )
+
+    def _exchange(self, cmd: str, params: dict, timeout: float | None = None):
         self._sock.settimeout(timeout or self.timeout)
         req_id = next(self._ids)
         line = json.dumps({"id": req_id, "cmd": cmd, "params": params}) + "\n"

@@ -1,3 +1,51 @@
+# InkMCP — Inkscape with a live MCP bridge for Claude
+
+This is a fork of **Inkscape 1.4.4** (tag `INKSCAPE_1_4_4`, upstream
+https://gitlab.com/inkscape/inkscape). It lets **Claude** work directly on the
+document open in Inkscape through the **Model Context Protocol (MCP)**. It is not
+affiliated with the Inkscape project.
+
+**What it is for.** You ask Claude, for example in Claude Desktop, to draw or
+edit, and it works step by step on the open document: it creates shapes, text and
+paths with dimensions in millimetres; applies fills, gradients and shadows,
+booleans and alignment; checks every step with bounding boxes and screenshots;
+saves and exports SVG, PDF, PNG and DXF R12/R14 (for example logos and panels for
+FreeCAD), with undo and snapshots.
+
+**How it connects to Claude.**
+
+```
+Claude Desktop ⇄ MCP (stdio) ⇄ inkmcp-server (Python) ⇄ JSON lines over TCP 127.0.0.1:8765 ⇄ bridge inside Inkscape (src/mcp-bridge, C++)
+```
+
+* **The bridge** is compiled into Inkscape. It starts only when the variable
+  `INKSCAPE_MCP_BRIDGE_PORT` is set, listens only on `127.0.0.1` and accepts one
+  client at a time. It runs commands on Inkscape's main loop through Inkscape's
+  own APIs (documents, actions, undo history, export extensions). Every command
+  that modifies the document creates exactly one undo step.
+* **The MCP server**,
+  [Korelabsbio/inkmcp-server](https://github.com/Korelabsbio/inkmcp-server), is
+  started by Claude Desktop. It offers Claude typed tools in millimetres and turns
+  them into bridge commands.
+
+**Changes from upstream:** `src/mcp-bridge/`, two lines in
+`src/inkscape-application.cpp` and `src/CMakeLists.txt`, the DLL list in
+`CMakeScripts/InstallMSYS2.cmake`, `tools/` (launch scripts) and `INKMCP.md`.
+To see them: `git diff INKSCAPE_1_4_4 inkmcp --stat`.
+
+**Getting started:** build on Windows with MSYS2, launch with the bridge and
+register the server in Claude Desktop: see [INKMCP.md](INKMCP.md).
+
+**Security note:** the bridge has no authentication. While it is enabled, any
+local process can control Inkscape. Enable it only when you use it.
+
+**Status:** tested on Windows 11 with MSYS2 UCRT64 only. No binaries are
+distributed. License: GPL-3.0-or-later, as Inkscape.
+
+---
+
+*The original Inkscape README follows.*
+
 Inkscape. Draw Freely.
 ======================
 
